@@ -1,0 +1,76 @@
+"use client";
+
+import { useEffect } from "react";
+import { AnimatePresence, motion } from "framer-motion";
+import { useStore } from "@/lib/store";
+import { api } from "@/lib/api";
+import StarfieldBackground from "@/components/study/StarfieldBackground";
+import WasteOverlay from "@/components/study/WasteOverlay";
+import Onboarding from "@/components/study/Onboarding";
+import SubjectSelect from "@/components/study/SubjectSelect";
+import ChapterSelect from "@/components/study/ChapterSelect";
+import Dashboard from "@/components/study/Dashboard";
+
+export default function Home() {
+  const screen = useStore((s) => s.screen);
+  const setScreen = useStore((s) => s.setScreen);
+  const setProfile = useStore((s) => s.setProfile);
+
+  useEffect(() => {
+    api
+      .getProfile()
+      .then(({ profile }) => {
+        setProfile(profile);
+        setScreen(profile ? "subjects" : "onboarding");
+      })
+      .catch(() => setScreen("onboarding"));
+  }, [setProfile, setScreen]);
+
+  return (
+    <>
+      <StarfieldBackground />
+      <WasteOverlay />
+
+      <AnimatePresence mode="wait">
+        {screen === "loading" && (
+          <motion.div
+            key="loading"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="flex min-h-screen items-center justify-center"
+          >
+            <div className="flex flex-col items-center gap-3">
+              <div className="h-10 w-10 animate-spin rounded-full border-2 border-emerald-500/30 border-t-emerald-400" />
+              <span className="text-sm text-muted-foreground">Booting StudyForge…</span>
+            </div>
+          </motion.div>
+        )}
+
+        {screen === "onboarding" && (
+          <motion.div key="onboarding" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+            <Onboarding />
+          </motion.div>
+        )}
+
+        {screen === "subjects" && (
+          <motion.div key="subjects" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+            <SubjectSelect />
+          </motion.div>
+        )}
+
+        {screen === "chapters" && (
+          <motion.div key="chapters" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+            <ChapterSelect />
+          </motion.div>
+        )}
+
+        {screen === "dashboard" && (
+          <motion.div key="dashboard" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+            <Dashboard />
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </>
+  );
+}

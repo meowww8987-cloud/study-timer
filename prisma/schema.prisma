@@ -1,0 +1,103 @@
+// Prisma schema for Study Tracker
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+/// The single local user's profile (onboarding result)
+model Profile {
+  id        String   @id @default("me")
+  exam      String   // NEET | JEE_MAIN | JEE_ADVANCED | FOUNDATION
+  examName  String   // human label e.g. "NEET 2026"
+  examDate  DateTime // target exam date
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Subject {
+  id        String    @id @default(cuid())
+  exam      String    // which exam this belongs to
+  name      String
+  slug      String
+  icon      String    // emoji or lucide name key
+  color     String    // accent color hex
+  order     Int       @default(0)
+  chapters  Chapter[]
+}
+
+model Chapter {
+  id        String    @id @default(cuid())
+  subjectId String
+  name      String
+  order     Int       @default(0)
+  subject   Subject   @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  lectures  Lecture[]
+  dpps      Dpp[]
+  revisions Revision[]
+  tests     Test[]
+}
+
+/// Auto-seeded lecture checklist slots per chapter
+model Lecture {
+  id        String   @id @default(cuid())
+  chapterId String
+  title     String
+  order     Int      @default(0)
+  completed Boolean  @default(false)
+  completedAt DateTime?
+  chapter   Chapter  @relation(fields: [chapterId], references: [id], onDelete: Cascade)
+}
+
+/// Auto-seeded DPP (Daily Practice Problem) checklist slots per chapter
+model Dpp {
+  id        String   @id @default(cuid())
+  chapterId String
+  title     String
+  order     Int      @default(0)
+  status    String   @default("pending") // pending | done
+  doneAt    DateTime?
+  chapter   Chapter  @relation(fields: [chapterId], references: [id], onDelete: Cascade)
+}
+
+/// Revision counter per chapter
+model Revision {
+  id        String    @id @default(cuid())
+  chapterId String
+  count     Int       @default(0)
+  lastAt    DateTime?
+  chapter   Chapter   @relation(fields: [chapterId], references: [id], onDelete: Cascade)
+}
+
+/// A test taken (chapter / subject / full syllabus)
+model Test {
+  id         String    @id @default(cuid())
+  type       String    // chapter | subject | full_syllabus
+  chapterId  String?
+  subjectId  String?
+  subjectName String?
+  chapterName String?
+  title      String
+  score      Int?
+  totalMarks Int?
+  takenAt    DateTime  @default(now())
+  chapter    Chapter?  @relation(fields: [chapterId], references: [id], onDelete: Cascade)
+}
+
+/// A study (or waste) session log
+model StudySession {
+  id         String   @id @default(cuid())
+  subjectId  String?
+  subjectName String?
+  chapterId  String?
+  chapterName String?
+  startTime  DateTime
+  endTime    DateTime?
+  duration   Int      @default(0) // productive seconds
+  wastedTime Int      @default(0) // wasted seconds
+  date       String   // YYYY-MM-DD for quick daily grouping
+}
