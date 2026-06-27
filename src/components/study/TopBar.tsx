@@ -1,6 +1,6 @@
 "use client";
 
-import { BarChart3, ChevronLeft, Moon, RotateCcw, Sun, Wrench, Zap } from "lucide-react";
+import { BarChart3, ChevronLeft, Moon, RotateCcw, Sun, Timer, Wrench, Zap } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useStore } from "@/lib/store";
 import { api } from "@/lib/api";
@@ -19,6 +19,7 @@ export default function TopBar({
   const setSelectedSubject = useStore((s) => s.setSelectedSubject);
   const setSelectedChapter = useStore((s) => s.setSelectedChapter);
   const { theme, setTheme } = useTheme();
+  const pomoStart = useStore((s) => s.pomoStart);
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
@@ -80,6 +81,18 @@ export default function TopBar({
             title={theme === "dark" ? "Switch to light" : "Switch to dark"}
           >
             {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+          </button>
+        )}
+
+        {/* quick pomodoro */}
+        {profile && (
+          <button
+            onClick={() => pomoStart(25, 5)}
+            className="flex h-9 items-center gap-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 text-xs font-bold text-emerald-500 transition-colors hover:bg-emerald-500/20"
+            title="Start a 25-min pomodoro"
+          >
+            <Timer className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Pomodoro</span>
           </button>
         )}
 

@@ -253,3 +253,27 @@ Stage Summary:
 - Targets: simplified add (Subject → Chapter → Type → Item → Expected time), 3 types (Today/Week/Next Exam), progress bar.
 - 6 new tools accessible from Tools hub: Streak Tracker, Pomodoro, Revision Scheduler, Leaderboard, Export/Backup, Analytics.
 - Database NOT reset — user's existing data preserved.
+
+---
+Task ID: 6
+Agent: main (Z.ai Code)
+Task: (1) Sync weekly/today/next-exam targets with "Pull from" option; (2) Redesign Next Exam target as prominent futuristic widget with countdown + progress bar; (3) Pomodoro appears on every page as floating widget; (4) Import backup in tools; (5) Dedicated reset database button in tools.
+
+Work Log:
+- Added PomodoroState to Zustand store (active, running, phase, secondsLeft, focusDuration, etc.) with actions: pomoStart, pomoPause, pomoResume, pomoSkip, pomoReset, pomoTick, pomoDismiss, pomoExpand. The tick + state live at the app root so the timer persists across ALL pages.
+- Built FloatingPomodoro component — renders at app root (like FloatingTimer). Collapsed mode: mini circular ring badge in bottom-right corner showing countdown + phase icon. Expanded mode: full panel with big timer, progress bar, cycle dots, Pause/Resume/Skip/Reset controls. Auto-logs focus sessions as StudySession (itemKind="pomodoro") when focus phase ends. Plays sounds on phase transitions.
+- Added "Pomodoro" quick-start button to TopBar (visible on every page with profile) — starts a 25/5 pomodoro instantly.
+- Built NextExamWidget — prominent futuristic widget at the top of the Subjects page. Features: big animated countdown (days/hours/mins/secs), exam date, progress bar (done/total targets), total planned time, target items list with checkboxes, "Add Exam Target" button. Turns red (urgent) when ≤30 days. Animated background glow + grid. Separate "Add Exam Target" dialog with Subject → Chapter → Type → Item → Expected time wizard.
+- Added target sync: "Pull from" section in the Today/Week add dialogs. Shows count of incomplete items from higher-priority targets (week/next) and a "Pull all" button to copy them into the current target type.
+- Built import API (`/api/import`) — accepts JSON backup, wipes user data, restores profile/sessions/tests/practices.
+- Built reset API (`/api/reset-db`) — wipes ALL user data (profile, sessions, tests, practices, targets, revision schedule) and resets lectures/DPPs to incomplete. Syllabus stays.
+- Updated ExportPage → "Backup & Reset" page with: Export JSON, Export CSV, Import Backup (file picker), Danger Zone (Reset Database with double confirmation).
+- Updated ToolsHub: renamed "Export / Backup" to "Backup & Reset".
+- Verified end-to-end: Next Exam widget shows countdown (213 days), floating Pomodoro appears on every page (tested navigation from subjects → tools → backup), persists while running, target sync pulls items from next-exam to today. Lint clean, no console errors.
+
+Stage Summary:
+- Pomodoro floats on every page (mini badge → expandable panel), startable from TopBar.
+- Next Exam widget: prominent, futuristic, live countdown + progress bar + target items.
+- Target sync: pull items from week/next-exam into today/week targets.
+- Import backup: restore from JSON file.
+- Reset database: dedicated danger-zone button with double confirmation.

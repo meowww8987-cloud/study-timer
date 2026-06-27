@@ -10,6 +10,7 @@ import TiltCard from "./TiltCard";
 import TopBar from "./TopBar";
 import { SubjectIcon } from "./SubjectIcon";
 import TargetsPanel from "./TargetsPanel";
+import NextExamWidget from "./NextExamWidget";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 const COLOR_OPTIONS = ["#34d399", "#22d3ee", "#f59e0b", "#a78bfa", "#fb7185", "#84cc16"];
@@ -85,8 +86,12 @@ export default function SubjectSelect() {
             <Loader2 className="h-6 w-6 animate-spin" />
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1fr_20rem]">
-            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1fr_22rem]">
+            <div className="space-y-5">
+              {/* Next Exam Widget — prominent at top */}
+              {profile && <NextExamWidget profile={profile} />}
+              {/* Subject grid */}
+              <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
             {subjects.map((s, i) => {
               const lecPct = s.totalLecs ? Math.round((s.doneLecs / s.totalLecs) * 100) : 0;
               const dppPct = s.totalDpps ? Math.round((s.doneDpps / s.totalDpps) * 100) : 0;
@@ -173,10 +178,11 @@ export default function SubjectSelect() {
                 </motion.div>
               );
             })}
+              </div>
             </div>
             {/* Targets side panel */}
             {profile && subjects[0] && (
-              <div className="lg:sticky lg:top-20 lg:h-fit">
+              <div className="lg:sticky lg:top-20 lg:h-fit space-y-5">
                 <TargetsPanel
                   subject={{
                     id: subjects[0].id,

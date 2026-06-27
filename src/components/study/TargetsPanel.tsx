@@ -12,6 +12,7 @@ import {
   Flame,
   Play,
   Plus,
+  RefreshCw,
   Target as TargetIcon,
   Trash2,
   X,
@@ -309,6 +310,11 @@ function SimpleAddDialog({
         </DialogHeader>
 
         <div className="space-y-4 px-5 py-4">
+          {/* Pull from other targets (sync) */}
+          {targetType !== "next" && (
+            <PullFromSection targetType={targetType} subject={subject} onSaved={onSaved} />
+          )}
+
           {/* Step 1: Subject */}
           <div>
             <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-muted-foreground">1. Subject</label>
@@ -374,5 +380,83 @@ function SimpleAddDialog({
         </div>
       </DialogContent>
     </Dialog>
+  );
+}
+
+// ===== Pull From Section — sync items from weekly/next-exam targets =====
+function PullFromSection({ targetType, subject, onSaved }: { targetType: TargetType; subject: { id: string; name: string; color: string; exam: string }; onSaved: () => void }) {
+  const [sourceTargets, setSourceTargets] = useState<TargetData[]>([]);
+  const [pulled, setPulled] = useState(false);
+
+  // determine which types to pull from
+  const sources = targetType === "today" ? ["week", "next"] : targetType === "week" ? ["next"] : [];
+
+  useEffect(() => {
+    if (sources.length === 0) return;
+    let active = true;
+    Promise.all(sources.map((t) => api.getTargets(subject.exam, t)))
+      .then((results) => {
+        if (!active) return;
+        const all = results.flatMap((r) => r.targets as TargetData[]);
+        setSourceTargets(all);
+      })
+      .catch(console.error);
+    return () => { active = false; };
+  }, [subject.exam]);
+
+  const availableItems = sourceTargets
+    .flatMap((t) => t.items)
+    .filter((it) => it.subjectId === subject.id && !it.completed);
+
+  async function pullAll() {
+    if (availableItems.length === 0) return;
+    setPulled(true);
+    try {
+      await api.createTarget({
+        type: targetType,
+        exam: subject.exam,
+        title: `${subject.name} ${targetType} (synced)`,
+        expectedTime: availableItems.reduce((a, i) => a + i.expectedTime, 0),
+        items: availableItems.map((it) => ({
+          kind: it.kind,
+          itemId: it.itemId,
+          chapterId: it.chapterId,
+          chapterName: it.chapterName,
+          subjectId: it.subjectId,
+          subjectName: it.subjectName,
+          subjectColor: it.subjectColor,
+          title: it.title,
+          expectedTime: it.expectedTime,
+        })),
+      });
+      toast.success(`Pulled ${availableItems.length} items from ${sources.join(" & ")} targets`);
+      onSaved();
+    } catch {
+      toast.error("Could not pull items");
+    } finally {
+      setPulled(false);
+    }
+  }
+
+  if (availableItems.length === 0) return null;
+
+  return (
+    <div className="rounded-xl border border-violet-500/30 bg-violet-500/5 p-3">
+      <div className="mb-2 flex items-center gap-1.5">
+        <RefreshCw className="h-3.5 w-3.5 text-violet-500" />
+        <span className="text-[10px] font-bold uppercase tracking-wider text-violet-500">Sync from {sources.join(" / ")} targets</span>
+      </div>
+      <p className="mb-2 text-[11px] text-muted-foreground">
+        {availableItems.length} incomplete item{availableItems.length > 1 ? "s" : ""} available to pull.
+      </p>
+      <button
+        onClick={pullAll}
+        disabled={pulled}
+        className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-violet-500/15 px-3 py-2 text-xs font-bold text-violet-500 transition-colors hover:bg-violet-500/25 disabled:opacity-60"
+      >
+        <RefreshCw className={`h-3 w-3 ${pulled ? "animate-spin" : ""}`} />
+        {pulled ? "Pulling..." : `Pull all ${availableItems.length} item${availableItems.length > 1 ? "s" : ""}`}
+      </button>
+    </div>
   );
 }

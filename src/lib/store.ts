@@ -29,6 +29,21 @@ interface StudyState {
   activeItem: ActiveItem | null;
 }
 
+export type PomoPhase = "focus" | "break" | "longBreak" | "idle";
+
+interface PomodoroState {
+  active: boolean;          // is the pomodoro widget visible/running
+  running: boolean;         // is the timer counting down
+  phase: PomoPhase;
+  secondsLeft: number;      // seconds remaining in current phase
+  focusDuration: number;    // seconds
+  breakDuration: number;    // seconds
+  longBreakDuration: number;
+  longBreakEvery: number;   // after N focus sessions
+  completedFocus: number;   // count of focus sessions completed
+  expanded: boolean;
+}
+
 interface StoreState {
   screen: Screen;
   profile: Profile | null;
@@ -43,6 +58,7 @@ interface StoreState {
   hourglassDismissed: boolean;
 
   study: StudyState;
+  pomodoro: PomodoroState;
 
   setScreen: (s: Screen) => void;
   setProfile: (p: Profile | null) => void;
@@ -57,11 +73,21 @@ interface StoreState {
   dismissHourglass: () => void;
 
   // session controls (pure state; async save handled by SessionProvider)
-  beginItem: (item: ActiveItem) => void;   // resets counters + starts running for item
+  beginItem: (item: ActiveItem) => void;
   setMode: (m: TimerMode) => void;
   toggleMode: () => void;
   tick: () => void;
-  resetSession: () => void;                 // clear without saving (used after save)
+  resetSession: () => void;
+
+  // pomodoro controls (global, persists across pages)
+  pomoStart: (focusMin: number, breakMin: number) => void;
+  pomoPause: () => void;
+  pomoResume: () => void;
+  pomoSkip: () => void;
+  pomoReset: () => void;
+  pomoTick: () => void;
+  pomoDismiss: () => void;
+  pomoExpand: (v: boolean) => void;
 }
 
 const emptyStudy: StudyState = {
@@ -71,6 +97,19 @@ const emptyStudy: StudyState = {
   wasteSeconds: 0,
   sessionStartISO: null,
   activeItem: null,
+};
+
+const defaultPomo: PomodoroState = {
+  active: false,
+  running: false,
+  phase: "idle",
+  secondsLeft: 25 * 60,
+  focusDuration: 25 * 60,
+  breakDuration: 5 * 60,
+  longBreakDuration: 15 * 60,
+  longBreakEvery: 4,
+  completedFocus: 0,
+  expanded: false,
 };
 
 export const useStore = create<StoreState>((set, get) => ({
@@ -86,6 +125,7 @@ export const useStore = create<StoreState>((set, get) => ({
   activePracticeId: null,
   hourglassDismissed: false,
   study: { ...emptyStudy },
+  pomodoro: { ...defaultPomo },
 
   setScreen: (s) => set({ screen: s }),
   setProfile: (p) => set({ profile: p }),
@@ -135,4 +175,69 @@ export const useStore = create<StoreState>((set, get) => ({
     }),
 
   resetSession: () => set({ study: { ...emptyStudy } }),
+
+  // ===== Pomodoro (global, persists across pages) =====
+  pomoStart: (focusMin: number, breakMin: number) =>
+    set((st) => ({
+      pomodoro: {
+        ...st.pomodoro,
+        active: true,
+        running: true,
+        phase: "focus",
+        secondsLeft: focusMin * 60,
+        focusDuration: focusMin * 60,
+        breakDuration: breakMin * 60,
+        completedFocus: 0,
+        expanded: false,
+      },
+    })),
+
+  pomoPause: () => set((st) => ({ pomodoro: { ...st.pomodoro, running: false } })),
+  pomoResume: () => set((st) => ({ pomodoro: { ...st.pomodoro, running: true } })),
+
+  pomoSkip: () =>
+    set((st) => {
+      const p = st.pomodoro;
+      if (p.phase === "focus") {
+        const newCompleted = p.completedFocus + 1;
+        const isLong = newCompleted % p.longBreakEvery === 0;
+        const nextPhase = isLong ? "longBreak" : "break";
+        const nextDuration = isLong ? p.longBreakDuration : p.breakDuration;
+        return {
+          pomodoro: { ...p, phase: nextPhase, secondsLeft: nextDuration, completedFocus: newCompleted, running: true },
+        };
+      } else {
+        return { pomodoro: { ...p, phase: "focus", secondsLeft: p.focusDuration, running: true } };
+      }
+    }),
+
+  pomoReset: () =>
+    set((st) => ({
+      pomodoro: { ...defaultPomo, active: st.pomodoro.active, focusDuration: st.pomodoro.focusDuration, breakDuration: st.pomodoro.breakDuration, longBreakDuration: st.pomodoro.longBreakDuration, longBreakEvery: st.pomodoro.longBreakEvery },
+    })),
+
+  pomoTick: () =>
+    set((st) => {
+      const p = st.pomodoro;
+      if (!p.running || !p.active) return {};
+      const newSeconds = p.secondsLeft - 1;
+      if (newSeconds > 0) {
+        return { pomodoro: { ...p, secondsLeft: newSeconds } };
+      }
+      // phase ended
+      if (p.phase === "focus") {
+        const newCompleted = p.completedFocus + 1;
+        const isLong = newCompleted % p.longBreakEvery === 0;
+        const nextPhase = isLong ? "longBreak" : "break";
+        const nextDuration = isLong ? p.longBreakDuration : p.breakDuration;
+        return {
+          pomodoro: { ...p, phase: nextPhase, secondsLeft: nextDuration, completedFocus: newCompleted, running: true },
+        };
+      } else {
+        return { pomodoro: { ...p, phase: "focus", secondsLeft: p.focusDuration, running: true } };
+      }
+    }),
+
+  pomoDismiss: () => set((st) => ({ pomodoro: { ...defaultPomo } })),
+  pomoExpand: (v: boolean) => set((st) => ({ pomodoro: { ...st.pomodoro, expanded: v } })),
 }));

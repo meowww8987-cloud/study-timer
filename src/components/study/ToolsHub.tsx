@@ -34,7 +34,7 @@ export default function ToolsHub() {
     { title: "Pomodoro Timer", desc: "25/5 focus-break cycles with sound & auto-switching", icon: Clock, color: "#34d399", screen: () => setScreen("pomodoro"), id: "pomodoro" },
     { title: "Revision Scheduler", desc: "Spaced repetition — never forget what you learned", icon: RefreshCw, color: "#a78bfa", screen: () => setScreen("revision"), id: "revision" },
     { title: "Leaderboard", desc: "Beat your own weekly records & earn achievement badges", icon: Trophy, color: "#22d3ee", screen: () => setScreen("leaderboard"), id: "leaderboard" },
-    { title: "Export / Backup", desc: "Download all your data as JSON or CSV", icon: Download, color: "#84cc16", screen: () => setScreen("export"), id: "export" },
+    { title: "Backup & Reset", desc: "Export, import & reset your database", icon: Download, color: "#84cc16", screen: () => setScreen("export"), id: "export" },
     { title: "Analytics", desc: "Day/week/month graphs, chapter & subject status", icon: BarChart3, color: "#34d399", screen: () => setScreen("analytics"), id: "analytics" },
   ];
 

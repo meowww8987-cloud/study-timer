@@ -8,6 +8,7 @@ import StarfieldBackground from "@/components/study/StarfieldBackground";
 import WasteOverlay from "@/components/study/WasteOverlay";
 import { SessionProvider } from "@/components/study/SessionProvider";
 import FloatingTimer from "@/components/study/FloatingTimer";
+import FloatingPomodoro from "@/components/study/FloatingPomodoro";
 import HourglassCountdown from "@/components/study/HourglassCountdown";
 import Onboarding from "@/components/study/Onboarding";
 import SubjectSelect from "@/components/study/SubjectSelect";
@@ -44,6 +45,7 @@ export default function Home() {
       <WasteOverlay />
       <HourglassCountdown />
       <FloatingTimer />
+      <FloatingPomodoro />
 
       <AnimatePresence mode="wait">
         {screen === "loading" && (
