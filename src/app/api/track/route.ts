@@ -18,6 +18,14 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ lecture: updated });
   }
 
+  if (action === "complete_lecture") {
+    const updated = await db.lecture.update({
+      where: { id: body.id },
+      data: { completed: true, completedAt: new Date() },
+    });
+    return NextResponse.json({ lecture: updated });
+  }
+
   if (action === "toggle_dpp") {
     const dpp = await db.dpp.findUnique({ where: { id: body.id } });
     if (!dpp) return NextResponse.json({ error: "not found" }, { status: 404 });
@@ -25,6 +33,14 @@ export async function POST(req: NextRequest) {
     const updated = await db.dpp.update({
       where: { id: body.id },
       data: { status, doneAt: status === "done" ? new Date() : null },
+    });
+    return NextResponse.json({ dpp: updated });
+  }
+
+  if (action === "complete_dpp") {
+    const updated = await db.dpp.update({
+      where: { id: body.id },
+      data: { status: "done", doneAt: new Date() },
     });
     return NextResponse.json({ dpp: updated });
   }

@@ -139,7 +139,47 @@ export const api = {
   deleteTest: (id: string) => jfetch(`/api/tests?id=${id}`, { method: "DELETE" }),
 
   getStats: () => jfetch<Stats>("/api/stats"),
+  getAnalytics: (range: "week" | "month" | "all" = "week") =>
+    jfetch<AnalyticsData>(`/api/analytics?range=${range}`),
 };
+
+export interface AnalyticsData {
+  profile: Profile | null;
+  range: string;
+  days: number;
+  dayBuckets: { date: string; study: number; waste: number }[];
+  weekBuckets: { week: string; study: number; waste: number }[];
+  subjectDistribution: { name: string; study: number; waste: number }[];
+  subjectStatus: {
+    id: string;
+    name: string;
+    color: string;
+    icon: string;
+    chapterCount: number;
+    totalLecs: number;
+    doneLecs: number;
+    totalDpps: number;
+    doneDpps: number;
+    revisions: number;
+  }[];
+  chapterStatus: {
+    id: string;
+    name: string;
+    subjectName: string;
+    subjectColor: string;
+    order: number;
+    totalLecs: number;
+    doneLecs: number;
+    totalDpps: number;
+    doneDpps: number;
+    revisions: number;
+  }[];
+  totalStudy: number;
+  totalWaste: number;
+  sessionCount: number;
+  testCounts: { chapter: number; subject: number; full_syllabus: number };
+  tests: any[];
+}
 
 export function fmtHMS(totalSeconds: number): string {
   const s = Math.max(0, Math.floor(totalSeconds));

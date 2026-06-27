@@ -3,8 +3,22 @@
 import { create } from "zustand";
 import type { Profile, SubjectMeta, ChapterMeta } from "./api";
 
-export type Screen = "loading" | "onboarding" | "subjects" | "chapters" | "dashboard";
+export type Screen = "loading" | "onboarding" | "subjects" | "chapters" | "dashboard" | "analytics";
 export type TimerMode = "study" | "waste";
+export type ItemKind = "lecture" | "dpp" | "test" | "revision";
+
+export interface ActiveItem {
+  kind: ItemKind;
+  id: string;          // lecture/dpp id, or a generated id for revision/test
+  title: string;
+  chapterId: string;
+  chapterName: string;
+  subjectId: string;
+  subjectName: string;
+  // for tests
+  testType?: string;
+  testTitle?: string;
+}
 
 interface StudyState {
   running: boolean;
@@ -12,11 +26,7 @@ interface StudyState {
   studySeconds: number;
   wasteSeconds: number;
   sessionStartISO: string | null;
-  // chapter/subject the session is locked to
-  sessionChapterId: string | null;
-  sessionChapterName: string | null;
-  sessionSubjectId: string | null;
-  sessionSubjectName: string | null;
+  activeItem: ActiveItem | null;
 }
 
 interface StoreState {
@@ -24,12 +34,11 @@ interface StoreState {
   profile: Profile | null;
   selectedSubject: SubjectMeta | null;
   selectedChapter: ChapterMeta | null;
-  // refresh tokens to trigger refetch
   subjectRev: number;
   chapterRev: number;
   statsRev: number;
+  hourglassDismissed: boolean;
 
-  // study timer
   study: StudyState;
 
   setScreen: (s: Screen) => void;
@@ -39,19 +48,24 @@ interface StoreState {
   bumpSubjects: () => void;
   bumpChapters: () => void;
   bumpStats: () => void;
+  dismissHourglass: () => void;
 
-  startSession: (ctx: {
-    chapterId: string;
-    chapterName: string;
-    subjectId: string;
-    subjectName: string;
-  }) => void;
-  toggleMode: () => void;
+  // session controls (pure state; async save handled by SessionProvider)
+  beginItem: (item: ActiveItem) => void;   // resets counters + starts running for item
   setMode: (m: TimerMode) => void;
+  toggleMode: () => void;
   tick: () => void;
-  stopSession: () => StudyState; // returns snapshot for logging then resets
-  resetSession: () => void;
+  resetSession: () => void;                 // clear without saving (used after save)
 }
+
+const emptyStudy: StudyState = {
+  running: false,
+  mode: "study",
+  studySeconds: 0,
+  wasteSeconds: 0,
+  sessionStartISO: null,
+  activeItem: null,
+};
 
 export const useStore = create<StoreState>((set, get) => ({
   screen: "loading",
@@ -61,17 +75,8 @@ export const useStore = create<StoreState>((set, get) => ({
   subjectRev: 0,
   chapterRev: 0,
   statsRev: 0,
-  study: {
-    running: false,
-    mode: "study",
-    studySeconds: 0,
-    wasteSeconds: 0,
-    sessionStartISO: null,
-    sessionChapterId: null,
-    sessionChapterName: null,
-    sessionSubjectId: null,
-    sessionSubjectName: null,
-  },
+  hourglassDismissed: false,
+  study: { ...emptyStudy },
 
   setScreen: (s) => set({ screen: s }),
   setProfile: (p) => set({ profile: p }),
@@ -80,22 +85,21 @@ export const useStore = create<StoreState>((set, get) => ({
   bumpSubjects: () => set((st) => ({ subjectRev: st.subjectRev + 1 })),
   bumpChapters: () => set((st) => ({ chapterRev: st.chapterRev + 1 })),
   bumpStats: () => set((st) => ({ statsRev: st.statsRev + 1 })),
+  dismissHourglass: () => set({ hourglassDismissed: true }),
 
-  startSession: (ctx) =>
-    set((st) => ({
+  beginItem: (item) =>
+    set({
       study: {
         running: true,
         mode: "study",
         studySeconds: 0,
         wasteSeconds: 0,
         sessionStartISO: new Date().toISOString(),
-        sessionChapterId: ctx.chapterId,
-        sessionChapterName: ctx.chapterName,
-        sessionSubjectId: ctx.subjectId,
-        sessionSubjectName: ctx.subjectName,
+        activeItem: item,
       },
-    })),
+    }),
 
+  setMode: (m) => set((st) => ({ study: { ...st.study, mode: m } })),
   toggleMode: () =>
     set((st) => ({
       study: {
@@ -103,8 +107,6 @@ export const useStore = create<StoreState>((set, get) => ({
         mode: st.study.mode === "study" ? "waste" : "study",
       },
     })),
-
-  setMode: (m) => set((st) => ({ study: { ...st.study, mode: m } })),
 
   tick: () =>
     set((st) => {
@@ -120,36 +122,5 @@ export const useStore = create<StoreState>((set, get) => ({
       };
     }),
 
-  stopSession: () => {
-    const snap = get().study;
-    set({
-      study: {
-        running: false,
-        mode: "study",
-        studySeconds: 0,
-        wasteSeconds: 0,
-        sessionStartISO: null,
-        sessionChapterId: null,
-        sessionChapterName: null,
-        sessionSubjectId: null,
-        sessionSubjectName: null,
-      },
-    });
-    return snap;
-  },
-
-  resetSession: () =>
-    set({
-      study: {
-        running: false,
-        mode: "study",
-        studySeconds: 0,
-        wasteSeconds: 0,
-        sessionStartISO: null,
-        sessionChapterId: null,
-        sessionChapterName: null,
-        sessionSubjectId: null,
-        sessionSubjectName: null,
-      },
-    }),
+  resetSession: () => set({ study: { ...emptyStudy } }),
 }));

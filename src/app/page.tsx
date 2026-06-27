@@ -6,10 +6,14 @@ import { useStore } from "@/lib/store";
 import { api } from "@/lib/api";
 import StarfieldBackground from "@/components/study/StarfieldBackground";
 import WasteOverlay from "@/components/study/WasteOverlay";
+import { SessionProvider } from "@/components/study/SessionProvider";
+import FloatingTimer from "@/components/study/FloatingTimer";
+import HourglassCountdown from "@/components/study/HourglassCountdown";
 import Onboarding from "@/components/study/Onboarding";
 import SubjectSelect from "@/components/study/SubjectSelect";
 import ChapterSelect from "@/components/study/ChapterSelect";
 import Dashboard from "@/components/study/Dashboard";
+import AnalyticsScreen from "@/components/study/AnalyticsScreen";
 
 export default function Home() {
   const screen = useStore((s) => s.screen);
@@ -27,9 +31,11 @@ export default function Home() {
   }, [setProfile, setScreen]);
 
   return (
-    <>
+    <SessionProvider>
       <StarfieldBackground />
       <WasteOverlay />
+      <HourglassCountdown />
+      <FloatingTimer />
 
       <AnimatePresence mode="wait">
         {screen === "loading" && (
@@ -70,7 +76,13 @@ export default function Home() {
             <Dashboard />
           </motion.div>
         )}
+
+        {screen === "analytics" && (
+          <motion.div key="analytics" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+            <AnalyticsScreen />
+          </motion.div>
+        )}
       </AnimatePresence>
-    </>
+    </SessionProvider>
   );
 }

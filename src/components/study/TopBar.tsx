@@ -1,8 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { ChevronLeft, RotateCcw, Zap } from "lucide-react";
-import { motion } from "framer-motion";
+import { BarChart3, ChevronLeft, RotateCcw, Zap } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { api } from "@/lib/api";
 
@@ -18,18 +16,7 @@ export default function TopBar({
   const setScreen = useStore((s) => s.setScreen);
   const setSelectedSubject = useStore((s) => s.setSelectedSubject);
   const setSelectedChapter = useStore((s) => s.setSelectedChapter);
-  const [now, setNow] = useState(Date.now());
-
-  useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(id);
-  }, []);
-
-  const target = profile ? new Date(profile.examDate).getTime() : 0;
-  const d = Math.max(0, target - now);
-  const days = Math.floor(d / 86400000);
-  const hours = Math.floor((d % 86400000) / 3600000);
-  const mins = Math.floor((d % 3600000) / 60000);
+  const dismissHourglass = useStore((s) => s.dismissHourglass);
 
   async function startOver() {
     if (!confirm("Reset your profile and start over? Your study logs and tests will be kept.")) return;
@@ -38,6 +25,10 @@ export default function TopBar({
     setSelectedSubject(null);
     setSelectedChapter(null);
     setScreen("onboarding");
+  }
+
+  function showAnalytics() {
+    setScreen("analytics");
   }
 
   return (
@@ -76,16 +67,13 @@ export default function TopBar({
         </nav>
 
         {profile && (
-          <motion.div
-            key={days}
-            initial={{ scale: 0.9 }}
-            animate={{ scale: 1 }}
-            className="hidden items-center gap-2 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-xs font-bold text-rose-300 sm:flex"
-            title={`${profile.examName} · ${new Date(profile.examDate).toLocaleDateString()}`}
+          <button
+            onClick={showAnalytics}
+            className="flex h-9 items-center gap-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 text-xs font-bold text-emerald-300 transition-colors hover:bg-emerald-500/20"
           >
-            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-rose-400" />
-            {days}d {hours}h {mins}m
-          </motion.div>
+            <BarChart3 className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Analytics</span>
+          </button>
         )}
 
         <button

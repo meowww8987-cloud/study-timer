@@ -2,8 +2,10 @@
 
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Check, Plus, Trash2, Video } from "lucide-react";
+import { Check, Plus, Play, Square, Trash2, Video } from "lucide-react";
 import { api, type ChapterDetail } from "@/lib/api";
+import { useSession } from "./SessionProvider";
+import { useStore } from "@/lib/store";
 import { toast } from "sonner";
 
 export default function LectureTracker({
@@ -18,6 +20,9 @@ export default function LectureTracker({
   const [adding, setAdding] = useState(false);
   const [title, setTitle] = useState("");
   const [busy, setBusy] = useState(false);
+  const { startItem, isActive, stopActive, doneActive } = useSession();
+  const activeItem = useStore((s) => s.study.activeItem);
+  const running = useStore((s) => s.study.running);
 
   async function toggle(id: string, completed: boolean) {
     setBusy(true);
@@ -61,6 +66,18 @@ export default function LectureTracker({
   const total = chapter.lectures.length;
   const pct = total ? Math.round((done / total) * 100) : 0;
 
+  function startLecture(l: { id: string; title: string }) {
+    startItem({
+      kind: "lecture",
+      id: l.id,
+      title: l.title,
+      chapterId: chapter.id,
+      chapterName: chapter.name,
+      subjectId: chapter.subjectId,
+      subjectName: chapter.subject.name,
+    });
+  }
+
   return (
     <div className="glass-strong flex h-full flex-col rounded-2xl p-5">
       <div className="mb-4 flex items-center justify-between">
@@ -83,41 +100,75 @@ export default function LectureTracker({
         />
       </div>
 
-      <div className="max-h-72 space-y-1.5 overflow-y-auto pr-1">
+      <div className="max-h-80 space-y-1.5 overflow-y-auto pr-1">
         <AnimatePresence initial={false}>
-          {chapter.lectures.map((l) => (
-            <motion.div
-              key={l.id}
-              layout
-              initial={{ opacity: 0, x: -10 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: 10 }}
-              className={`group flex items-center gap-2 rounded-lg border px-3 py-2 transition-colors ${
-                l.completed ? "border-emerald-500/30 bg-emerald-500/8" : "border-white/8 bg-white/3 hover:border-white/15"
-              }`}
-            >
-              <button
-                disabled={busy}
-                onClick={() => toggle(l.id, l.completed)}
-                className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition-all ${
-                  l.completed ? "border-emerald-500 bg-emerald-500 text-emerald-950" : "border-white/20 hover:border-white/40"
+          {chapter.lectures.map((l) => {
+            const active = isActive("lecture", l.id);
+            return (
+              <motion.div
+                key={l.id}
+                layout
+                initial={{ opacity: 0, x: -10 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: 10 }}
+                className={`group rounded-lg border px-3 py-2 transition-colors ${
+                  active
+                    ? "border-emerald-500/60 bg-emerald-500/10 ring-1 ring-emerald-500/30"
+                    : l.completed
+                    ? "border-emerald-500/25 bg-emerald-500/8"
+                    : "border-white/8 bg-white/3 hover:border-white/15"
                 }`}
-                aria-label={l.completed ? "Mark incomplete" : "Mark complete"}
               >
-                {l.completed && <Check className="h-3.5 w-3.5" strokeWidth={3} />}
-              </button>
-              <span className={`flex-1 text-sm ${l.completed ? "text-muted-foreground line-through" : "font-medium"}`}>
-                {l.title}
-              </span>
-              <button
-                onClick={() => remove(l.id)}
-                className="text-muted-foreground/0 transition-colors group-hover:text-rose-400"
-                aria-label="Delete"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-              </button>
-            </motion.div>
-          ))}
+                <div className="flex items-center gap-2">
+                  <button
+                    disabled={busy}
+                    onClick={() => toggle(l.id, l.completed)}
+                    className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition-all ${
+                      l.completed ? "border-emerald-500 bg-emerald-500 text-emerald-950" : "border-white/20 hover:border-white/40"
+                    }`}
+                    aria-label={l.completed ? "Mark incomplete" : "Mark complete"}
+                  >
+                    {l.completed && <Check className="h-3.5 w-3.5" strokeWidth={3} />}
+                  </button>
+                  <span className={`flex-1 truncate text-sm ${l.completed ? "text-muted-foreground line-through" : "font-medium"}`}>
+                    {l.title}
+                  </span>
+                  <button
+                    onClick={() => remove(l.id)}
+                    className="text-muted-foreground/0 transition-colors group-hover:text-rose-400"
+                    aria-label="Delete"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+
+                {/* per-item controls */}
+                {active ? (
+                  <div className="mt-2 flex gap-1.5">
+                    <button
+                      onClick={() => doneActive()}
+                      className="flex flex-1 items-center justify-center gap-1 rounded-md bg-emerald-500 px-2 py-1.5 text-[11px] font-bold text-emerald-950 transition-transform hover:scale-[1.02]"
+                    >
+                      <Check className="h-3 w-3" strokeWidth={3} /> Done
+                    </button>
+                    <button
+                      onClick={stopActive}
+                      className="flex items-center justify-center gap-1 rounded-md border border-white/15 px-2 py-1.5 text-[11px] font-bold text-white transition-colors hover:bg-white/10"
+                    >
+                      <Square className="h-3 w-3 fill-current" /> Stop
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    onClick={() => startLecture(l)}
+                    className="mt-2 flex w-full items-center justify-center gap-1 rounded-md border border-dashed border-white/15 py-1 text-[10px] font-semibold text-muted-foreground transition-colors hover:border-emerald-400/50 hover:text-emerald-300"
+                  >
+                    <Play className="h-2.5 w-2.5 fill-current" /> Start timing
+                  </button>
+                )}
+              </motion.div>
+            );
+          })}
         </AnimatePresence>
         {chapter.lectures.length === 0 && (
           <div className="py-6 text-center text-xs text-muted-foreground">

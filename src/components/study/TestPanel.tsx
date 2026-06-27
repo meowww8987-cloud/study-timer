@@ -2,8 +2,10 @@
 
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Award, Plus, TestTube2, Trash2, Trophy } from "lucide-react";
-import { api, type ChapterDetail } from "@/lib/api";
+import { Award, Check, Plus, TestTube2, Trash2, Trophy, Square, Play } from "lucide-react";
+import { api, fmtClock, type ChapterDetail } from "@/lib/api";
+import { useSession } from "./SessionProvider";
+import { useStore } from "@/lib/store";
 import { toast } from "sonner";
 
 type TestType = "chapter" | "subject" | "full_syllabus";
@@ -30,8 +32,13 @@ export default function TestPanel({
   const [score, setScore] = useState("");
   const [total, setTotal] = useState("");
   const [busy, setBusy] = useState(false);
+  const { startItem, isActive, stopActive, doneActive } = useSession();
+  const studySeconds = useStore((s) => s.study.studySeconds);
 
-  async function add() {
+  const testItemId = `test:${chapter.id}:${type}`;
+  const active = isActive("test", testItemId);
+
+  async function logTest() {
     const s = score.trim() ? Number(score) : undefined;
     const t = total.trim() ? Number(total) : undefined;
     if (s != null && t != null && s > t) {
@@ -40,16 +47,26 @@ export default function TestPanel({
     }
     setBusy(true);
     try {
-      await api.addTest({
-        type,
-        chapterId: type === "chapter" ? chapter.id : undefined,
-        subjectId: chapter.subjectId,
-        subjectName,
-        chapterName: type === "chapter" ? chapter.name : undefined,
-        title: title.trim() || TYPE_META[type].label,
-        score: s,
-        totalMarks: t,
-      });
+      if (active) {
+        // timed test: done + save
+        await doneActive({
+          testType: type,
+          testTitle: title.trim() || TYPE_META[type].label,
+          testScore: s,
+          testTotal: t,
+        });
+      } else {
+        await api.addTest({
+          type,
+          chapterId: type === "chapter" ? chapter.id : undefined,
+          subjectId: chapter.subjectId,
+          subjectName,
+          chapterName: type === "chapter" ? chapter.name : undefined,
+          title: title.trim() || TYPE_META[type].label,
+          score: s,
+          totalMarks: t,
+        });
+      }
       setTitle("");
       setScore("");
       setTotal("");
@@ -60,6 +77,20 @@ export default function TestPanel({
     } finally {
       setBusy(false);
     }
+  }
+
+  function startTest() {
+    startItem({
+      kind: "test",
+      id: testItemId,
+      title: title.trim() || TYPE_META[type].label,
+      chapterId: chapter.id,
+      chapterName: chapter.name,
+      subjectId: chapter.subjectId,
+      subjectName,
+      testType: type,
+      testTitle: title.trim() || TYPE_META[type].label,
+    });
   }
 
   async function remove(id: string) {
@@ -92,15 +123,16 @@ export default function TestPanel({
       <div className="mb-3 grid grid-cols-3 gap-1.5">
         {(Object.keys(TYPE_META) as TestType[]).map((k) => {
           const m = TYPE_META[k];
-          const active = type === k;
+          const sel = type === k;
           return (
             <button
               key={k}
               onClick={() => setType(k)}
-              className={`flex flex-col items-center gap-1 rounded-lg border px-2 py-2 text-[10px] font-bold transition-all ${
-                active ? "border-white/20 bg-white/8" : "border-white/8 bg-white/3 text-muted-foreground"
+              disabled={active}
+              className={`flex flex-col items-center gap-1 rounded-lg border px-2 py-2 text-[10px] font-bold transition-all disabled:opacity-50 ${
+                sel ? "border-white/20 bg-white/8" : "border-white/8 bg-white/3 text-muted-foreground"
               }`}
-              style={active ? { borderColor: `${m.color}66`, color: m.color } : undefined}
+              style={sel ? { borderColor: `${m.color}66`, color: m.color } : undefined}
             >
               <m.icon className="h-3.5 w-3.5" />
               <span className="leading-tight">{m.label.replace(" Test", "")}</span>
@@ -109,12 +141,24 @@ export default function TestPanel({
         })}
       </div>
 
+      {active && (
+        <div className="mb-3 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-center">
+          <div className="text-[9px] font-bold uppercase tracking-wider text-emerald-300/80">
+            Timing this test
+          </div>
+          <div className="font-mono text-2xl font-black tabular-nums text-emerald-300">
+            {fmtClock(studySeconds)}
+          </div>
+        </div>
+      )}
+
       <div className="mb-3 space-y-2">
         <input
           value={title}
           onChange={(e) => setTitle(e.target.value)}
+          disabled={active}
           placeholder={`${TYPE_META[type].label} title (optional)`}
-          className="w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm outline-none focus:border-emerald-400/60"
+          className="w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm outline-none focus:border-emerald-400/60 disabled:opacity-60"
         />
         <div className="grid grid-cols-2 gap-2">
           <input
@@ -134,16 +178,46 @@ export default function TestPanel({
         </div>
       </div>
 
-      <button
-        onClick={add}
-        disabled={busy}
-        className="mb-4 flex items-center justify-center gap-1.5 rounded-lg py-2 text-sm font-bold transition-transform hover:scale-[1.02] disabled:opacity-60"
-        style={{ background: `linear-gradient(90deg, ${TYPE_META[type].color}, ${TYPE_META[type].color}cc)`, color: "#0a0e14" }}
-      >
-        <Plus className="h-4 w-4" /> Log {TYPE_META[type].label}
-      </button>
+      <div className="mb-4 flex gap-2">
+        {active ? (
+          <>
+            <button
+              onClick={logTest}
+              disabled={busy}
+              className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-2.5 text-sm font-bold text-emerald-950 transition-transform hover:scale-[1.02] disabled:opacity-60"
+            >
+              <Check className="h-4 w-4" strokeWidth={3} /> Done &amp; Log
+            </button>
+            <button
+              onClick={stopActive}
+              className="flex items-center justify-center gap-1.5 rounded-lg border border-white/15 px-3 py-2.5 text-sm font-bold text-white transition-colors hover:bg-white/10"
+              title="Stop & save (do not log test)"
+            >
+              <Square className="h-4 w-4 fill-current" /> Stop
+            </button>
+          </>
+        ) : (
+          <>
+            <button
+              onClick={startTest}
+              className="flex items-center justify-center gap-1.5 rounded-lg border px-3 py-2.5 text-sm font-bold transition-transform hover:scale-[1.02]"
+              style={{ borderColor: `${TYPE_META[type].color}66`, color: TYPE_META[type].color }}
+            >
+              <Play className="h-4 w-4 fill-current" /> Start
+            </button>
+            <button
+              onClick={logTest}
+              disabled={busy}
+              className="flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-2.5 text-sm font-bold transition-transform hover:scale-[1.02] disabled:opacity-60"
+              style={{ background: `linear-gradient(90deg, ${TYPE_META[type].color}, ${TYPE_META[type].color}cc)`, color: "#0a0e14" }}
+            >
+              <Plus className="h-4 w-4" /> Log Test
+            </button>
+          </>
+        )}
+      </div>
 
-      <div className="flex-1 space-y-1.5 overflow-y-auto pr-1" style={{ maxHeight: 220 }}>
+      <div className="flex-1 space-y-1.5 overflow-y-auto pr-1" style={{ maxHeight: 200 }}>
         <AnimatePresence initial={false}>
           {recent.map((t) => {
             const m = TYPE_META[t.type as TestType] ?? TYPE_META.chapter;

@@ -1,8 +1,11 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { RotateCcw, RefreshCw, History } from "lucide-react";
+import { Check, Pause, Play, RotateCcw, RefreshCw, History, Square } from "lucide-react";
 import { api, type ChapterDetail } from "@/lib/api";
+import { useSession } from "./SessionProvider";
+import { useStore } from "@/lib/store";
+import { fmtClock } from "@/lib/api";
 import { toast } from "sonner";
 
 export default function RevisionTracker({
@@ -16,16 +19,29 @@ export default function RevisionTracker({
 }) {
   const count = chapter.revisions[0]?.count ?? 0;
   const lastAt = chapter.revisions[0]?.lastAt;
+  const { startItem, isActive, stopActive, doneActive } = useSession();
+  const activeItem = useStore((s) => s.study.activeItem);
+  const studySeconds = useStore((s) => s.study.studySeconds);
 
-  async function add() {
-    await api.track({ action: "add_revision", chapterId: chapter.id });
-    refetch();
-    toast.success(`Revision #${count + 1} logged`);
-  }
+  const revItemId = `rev:${chapter.id}`;
+  const active = isActive("revision", revItemId);
+
   async function reset() {
     if (!confirm("Reset revision count to 0?")) return;
     await api.track({ action: "reset_revision", chapterId: chapter.id });
     refetch();
+  }
+
+  function startRevision() {
+    startItem({
+      kind: "revision",
+      id: revItemId,
+      title: `Revision · ${chapter.name}`,
+      chapterId: chapter.id,
+      chapterName: chapter.name,
+      subjectId: chapter.subjectId,
+      subjectName: chapter.subject.name,
+    });
   }
 
   return (
@@ -62,26 +78,55 @@ export default function RevisionTracker({
       >
         {count}
       </motion.div>
-      <div className="mb-4 text-center text-xs text-muted-foreground">
+
+      {active ? (
+        <div className="w-full">
+          <div className="mb-3 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-center">
+            <div className="text-[9px] font-bold uppercase tracking-wider text-emerald-300/80">
+              Timing this revision
+            </div>
+            <div className="font-mono text-2xl font-black tabular-nums text-emerald-300">
+              {fmtClock(studySeconds)}
+            </div>
+          </div>
+          <div className="flex gap-2">
+            <button
+              onClick={() => doneActive()}
+              className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-500 px-3 py-2.5 text-sm font-bold text-emerald-950 transition-transform hover:scale-[1.02]"
+            >
+              <Check className="h-4 w-4" strokeWidth={3} /> Log Revision
+            </button>
+            <button
+              onClick={stopActive}
+              className="flex items-center justify-center gap-1.5 rounded-xl border border-white/15 px-3 py-2.5 text-sm font-bold text-white transition-colors hover:bg-white/10"
+              title="Stop & save (do not log revision)"
+            >
+              <Square className="h-4 w-4 fill-current" /> Stop
+            </button>
+          </div>
+        </div>
+      ) : (
+        <button
+          onClick={startRevision}
+          className="flex w-full items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-bold transition-transform hover:scale-[1.02]"
+          style={{ background: `linear-gradient(90deg, ${color}, ${color}cc)`, color: "#0a0e14" }}
+        >
+          <Play className="h-4 w-4 fill-current" /> Start Revision
+        </button>
+      )}
+
+      <div className="mt-3 text-center text-xs text-muted-foreground">
         {count === 0
-          ? "No revisions yet. Start your first!"
-          : `You've revised this chapter ${count} time${count > 1 ? "s" : ""}.`}
+          ? "No revisions yet."
+          : `Revised ${count} time${count > 1 ? "s" : ""}.`}
       </div>
 
       {lastAt && (
-        <div className="mb-4 flex items-center gap-1.5 rounded-full bg-white/5 px-3 py-1 text-[11px] text-muted-foreground">
+        <div className="mt-2 flex items-center gap-1.5 rounded-full bg-white/5 px-3 py-1 text-[11px] text-muted-foreground">
           <History className="h-3 w-3" />
           Last: {new Date(lastAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
         </div>
       )}
-
-      <button
-        onClick={add}
-        className="flex w-full items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-bold transition-transform hover:scale-[1.02]"
-        style={{ background: `linear-gradient(90deg, ${color}, ${color}cc)`, color: "#0a0e14" }}
-      >
-        <RefreshCw className="h-4 w-4" /> Log a Revision
-      </button>
     </div>
   );
 }
