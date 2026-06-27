@@ -63,6 +63,7 @@ export default function TargetsPanel({ subject }: { subject: { id: string; name:
   const setSelectedSubject = useStore((s) => s.setSelectedSubject);
   const setSelectedChapter = useStore((s) => s.setSelectedChapter);
   const setScreen = useStore((s) => s.setScreen);
+  const setHighlightItemId = useStore((s) => s.setHighlightItemId);
   const { startItem } = useSession();
 
   const [activeType, setActiveType] = useState<TargetType>("today");
@@ -126,26 +127,70 @@ export default function TargetsPanel({ subject }: { subject: { id: string; name:
   }
 
   async function startFromTarget(item: TargetItemData) {
-    if (!item.chapterId) return;
-    const ch = chapters.find((c) => c.id === item.chapterId);
-    if (ch) {
-      setSelectedSubject({
+    if (!item.chapterId) {
+      toast.error("This target has no chapter — cannot start");
+      return;
+    }
+    try {
+      // fetch the chapter detail directly from API
+      const { chapter: detail } = await api.getChapter(item.chapterId);
+      // set the subject + chapter in store so the dashboard loads the right chapter
+      const subMeta = allSubjects.find((s) => s.id === item.subjectId) || {
         id: subject.id, exam: subject.exam, name: subject.name,
         slug: subject.name.toLowerCase(), icon: "atom", color: subject.color,
-        order: 0, chapterCount: chapters.length, totalLecs: 0, doneLecs: 0, totalDpps: 0, doneDpps: 0,
+        order: 0, chapterCount: 0, totalLecs: 0, doneLecs: 0, totalDpps: 0, doneDpps: 0,
+      };
+      setSelectedSubject(subMeta);
+      setSelectedChapter({
+        id: detail.id, name: detail.name, order: detail.order, subjectId: detail.subjectId,
+        lectures: detail.lectures.map((l) => ({ id: l.id, completed: l.completed })),
+        dpps: detail.dpps.map((d) => ({ id: d.id, status: d.status })),
+        totalLecs: detail.lectures.length,
+        doneLecs: detail.lectures.filter((l) => l.completed).length,
+        totalDpps: detail.dpps.length,
+        doneDpps: detail.dpps.filter((d) => d.status === "done").length,
+        revisions: 0,
+        lastRevisionAt: null,
+        chapterTests: 0,
+        todayStudy: 0,
+        todayWaste: 0,
       });
-      setSelectedChapter(ch);
       setScreen("dashboard");
-      if (item.itemId && (item.kind === "lecture" || item.kind === "dpp")) {
-        const detail = await api.getChapter(item.chapterId);
-        const lec = detail.chapter.lectures.find((l) => l.id === item.itemId);
-        const dpp = detail.chapter.dpps.find((d) => d.id === item.itemId);
+
+      // start timing the item based on its kind
+      if (item.kind === "lecture") {
+        const lec = item.itemId
+          ? detail.lectures.find((l) => l.id === item.itemId)
+          : detail.lectures.find((l) => !l.completed) || detail.lectures[0];
         if (lec) {
-          startItem({ kind: "lecture", id: lec.id, title: lec.title, chapterId: detail.chapter.id, chapterName: detail.chapter.name, subjectId: subject.id, subjectName: subject.name });
-        } else if (dpp) {
-          startItem({ kind: "dpp", id: dpp.id, title: dpp.title, chapterId: detail.chapter.id, chapterName: detail.chapter.name, subjectId: subject.id, subjectName: subject.name });
+          setHighlightItemId(lec.id);
+          startItem({ kind: "lecture", id: lec.id, title: lec.title, chapterId: detail.id, chapterName: detail.name, subjectId: item.subjectId || subject.id, subjectName: item.subjectName || subject.name });
+          toast.success(`Started: ${lec.title}`, { description: "Timer is running — press Ctrl+Space to toggle study/waste" });
         }
+      } else if (item.kind === "dpp") {
+        const dpp = item.itemId
+          ? detail.dpps.find((d) => d.id === item.itemId)
+          : detail.dpps.find((d) => d.status !== "done") || detail.dpps[0];
+        if (dpp) {
+          setHighlightItemId(dpp.id);
+          startItem({ kind: "dpp", id: dpp.id, title: dpp.title, chapterId: detail.id, chapterName: detail.name, subjectId: item.subjectId || subject.id, subjectName: item.subjectName || subject.name });
+          toast.success(`Started: ${dpp.title}`, { description: "Timer is running — press Ctrl+Space to toggle study/waste" });
+        }
+      } else if (item.kind === "revision") {
+        setHighlightItemId(`rev:${detail.id}`);
+        startItem({ kind: "revision", id: `rev:${detail.id}`, title: `Revision · ${detail.name}`, chapterId: detail.id, chapterName: detail.name, subjectId: item.subjectId || subject.id, subjectName: item.subjectName || subject.name });
+        toast.success(`Started revision: ${detail.name}`, { description: "Timer is running — press Ctrl+Space to toggle study/waste" });
+      } else if (item.kind === "test") {
+        setHighlightItemId(`test:${detail.id}`);
+        startItem({ kind: "test", id: `test:${detail.id}:chapter`, title: item.title || `Test · ${detail.name}`, chapterId: detail.id, chapterName: detail.name, subjectId: item.subjectId || subject.id, subjectName: item.subjectName || subject.name, testType: "chapter", testTitle: item.title || "Chapter Test" });
+        toast.success(`Started test: ${item.title || detail.name}`, { description: "Timer is running — press Ctrl+Space to toggle study/waste" });
+      } else if (item.kind === "practice") {
+        // for practice, navigate to dashboard and let user start practice from there
+        toast("Open the Practice card to start a timed session", { description: detail.name });
       }
+    } catch (e) {
+      console.error("startFromTarget failed", e);
+      toast.error("Could not start — chapter not found");
     }
   }
 
@@ -205,7 +250,7 @@ export default function TargetsPanel({ subject }: { subject: { id: string; name:
                   {item.expectedTime > 0 && <span className="font-mono">· {fmtDurationShort(item.expectedTime)}</span>}
                 </div>
               </div>
-              {!item.completed && (item.kind === "lecture" || item.kind === "dpp") && (
+              {!item.completed && (
                 <button onClick={() => void startFromTarget(item)} className="flex h-6 w-6 items-center justify-center rounded-md border border-emerald-500/40 text-emerald-500 transition-colors hover:bg-emerald-500/15" title="Start now">
                   <Play className="h-3 w-3 fill-current" />
                 </button>

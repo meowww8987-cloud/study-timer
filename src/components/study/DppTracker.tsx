@@ -21,6 +21,8 @@ export default function DppTracker({
   const [title, setTitle] = useState("");
   const [busy, setBusy] = useState(false);
   const { startItem, isActive, stopActive, doneActive } = useSession();
+  const highlightItemId = useStore((s) => s.highlightItemId);
+  const setHighlightItemId = useStore((s) => s.setHighlightItemId);
 
   async function toggle(id: string) {
     setBusy(true);
@@ -107,20 +109,32 @@ export default function DppTracker({
         <AnimatePresence initial={false}>
           {chapter.dpps.map((d) => {
             const active = isActive("dpp", d.id);
+            const highlighted = highlightItemId === d.id;
             return (
               <motion.div
                 key={d.id}
                 layout
-                initial={{ opacity: 0, x: -10 }}
-                animate={{ opacity: 1, x: 0 }}
+                initial={highlighted ? { opacity: 0, scale: 0.9 } : { opacity: 0, x: -10 }}
+                animate={highlighted
+                  ? { opacity: 1, scale: [1, 1.02, 1], boxShadow: ["0 0 0 0 rgba(34,211,238,0)", "0 0 24px 4px rgba(34,211,238,0.5)", "0 0 16px 2px rgba(34,211,238,0.3)"] }
+                  : { opacity: 1, x: 0 }}
+                transition={highlighted ? { duration: 1.5, repeat: Infinity, repeatType: "reverse" } : {}}
                 exit={{ opacity: 0, x: 10 }}
+                onAnimationComplete={() => {
+                  if (highlighted) setTimeout(() => setHighlightItemId(null), 6000);
+                }}
                 className={`group rounded-lg border px-3 py-2 transition-colors ${
-                  active
+                  active && highlighted
+                    ? "border-cyan-500 bg-cyan-500/20 ring-2 ring-cyan-500 anim-glow"
+                    : active
                     ? "border-emerald-500/60 bg-emerald-500/10 ring-1 ring-emerald-500/30"
+                    : highlighted
+                    ? "border-cyan-500 bg-cyan-500/20 ring-2 ring-cyan-500 anim-glow"
                     : d.status === "done"
                     ? "border-emerald-500/25 bg-emerald-500/8"
                     : "border-white/8 bg-white/3 hover:border-white/15"
                 }`}
+                ref={(el) => { if (el && highlighted) el.scrollIntoView({ behavior: "smooth", block: "center" }); }}
               >
                 <div className="flex items-center gap-2">
                   <button

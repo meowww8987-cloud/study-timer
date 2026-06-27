@@ -23,6 +23,8 @@ export default function LectureTracker({
   const { startItem, isActive, stopActive, doneActive } = useSession();
   const activeItem = useStore((s) => s.study.activeItem);
   const running = useStore((s) => s.study.running);
+  const highlightItemId = useStore((s) => s.highlightItemId);
+  const setHighlightItemId = useStore((s) => s.setHighlightItemId);
 
   async function toggle(id: string, completed: boolean) {
     setBusy(true);
@@ -113,20 +115,35 @@ export default function LectureTracker({
         <AnimatePresence initial={false}>
           {chapter.lectures.map((l) => {
             const active = isActive("lecture", l.id);
+            const highlighted = highlightItemId === l.id;
             return (
               <motion.div
                 key={l.id}
                 layout
-                initial={{ opacity: 0, x: -10 }}
-                animate={{ opacity: 1, x: 0 }}
+                initial={highlighted ? { opacity: 0, scale: 0.9 } : { opacity: 0, x: -10 }}
+                animate={highlighted
+                  ? { opacity: 1, scale: [1, 1.02, 1], boxShadow: ["0 0 0 0 rgba(52,211,153,0)", "0 0 24px 4px rgba(52,211,153,0.5)", "0 0 16px 2px rgba(52,211,153,0.3)"] }
+                  : { opacity: 1, x: 0 }}
+                transition={highlighted ? { duration: 1.5, repeat: Infinity, repeatType: "reverse" } : {}}
                 exit={{ opacity: 0, x: 10 }}
+                onAnimationComplete={() => {
+                  if (highlighted) {
+                    // clear highlight after 6 seconds
+                    setTimeout(() => setHighlightItemId(null), 6000);
+                  }
+                }}
                 className={`group rounded-lg border px-3 py-2 transition-colors ${
-                  active
+                  active && highlighted
+                    ? "border-emerald-500 bg-emerald-500/20 ring-2 ring-emerald-500 anim-glow"
+                    : active
                     ? "border-emerald-500/60 bg-emerald-500/10 ring-1 ring-emerald-500/30"
+                    : highlighted
+                    ? "border-emerald-500 bg-emerald-500/20 ring-2 ring-emerald-500 anim-glow"
                     : l.completed
                     ? "border-emerald-500/25 bg-emerald-500/8"
                     : "border-white/8 bg-white/3 hover:border-white/15"
                 }`}
+                ref={(el) => { if (el && highlighted) el.scrollIntoView({ behavior: "smooth", block: "center" }); }}
               >
                 <div className="flex items-center gap-2">
                   <button

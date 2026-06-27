@@ -55,6 +55,7 @@ interface StoreState {
   practiceRev: number;
   targetRev: number;
   activePracticeId: string | null;
+  highlightItemId: string | null;
   hourglassDismissed: boolean;
 
   study: StudyState;
@@ -70,6 +71,7 @@ interface StoreState {
   bumpPractice: () => void;
   bumpTargets: () => void;
   setActivePracticeId: (id: string | null) => void;
+  setHighlightItemId: (id: string | null) => void;
   dismissHourglass: () => void;
 
   // session controls (pure state; async save handled by SessionProvider)
@@ -123,6 +125,7 @@ export const useStore = create<StoreState>((set, get) => ({
   practiceRev: 0,
   targetRev: 0,
   activePracticeId: null,
+  highlightItemId: null,
   hourglassDismissed: false,
   study: { ...emptyStudy },
   pomodoro: { ...defaultPomo },
@@ -137,6 +140,7 @@ export const useStore = create<StoreState>((set, get) => ({
   bumpPractice: () => set((st) => ({ practiceRev: st.practiceRev + 1 })),
   bumpTargets: () => set((st) => ({ targetRev: st.targetRev + 1 })),
   setActivePracticeId: (id) => set({ activePracticeId: id }),
+  setHighlightItemId: (id) => set({ highlightItemId: id }),
   dismissHourglass: () => set({ hourglassDismissed: true }),
 
   beginItem: (item) =>

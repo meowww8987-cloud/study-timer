@@ -318,3 +318,20 @@ Stage Summary:
 - Pull section now has selectable checkboxes — pull only what you choose.
 - Next exam date picker uses day/month/year dropdowns + remembers last used date.
 - Day count auto-adjusts per month/year (including leap years).
+
+---
+Task ID: 9
+Agent: main (Z.ai Code)
+Task: Fix target Play button not working + add highlight for the started item on the dashboard.
+
+Work Log:
+- Fixed startFromTarget: added error toast when chapterId is null (was silently returning). Added success toasts for all item kinds (lecture/dpp/revision/test/practice) so the user gets feedback. For "practice" items, shows a toast telling user to open the Practice card.
+- Fixed highlight not showing: the issue was that when an item was BOTH `active` (timer running) AND `highlighted`, the `active` className took priority and the `highlighted` style was never applied. Added a combined `active && highlighted` condition that uses the strongest visual treatment (ring-2 + anim-glow).
+- Enhanced highlight visibility: changed from a one-time box-shadow to a pulsing animation (scale [1, 1.02, 1] + box-shadow keyframes repeating infinitely). Added `anim-glow` CSS class for a glowing pulse effect. Increased auto-clear time from 3s to 6s. Made the border + ring more prominent (border-emerald-500 instead of border-emerald-500/50, ring-2 ring-emerald-500 instead of ring-2 ring-emerald-500/40).
+- Applied same fixes to DppTracker (cyan highlight instead of emerald).
+- Verified: clicking Play on a target item → navigates to dashboard → starts timer → shows toast "Started: Lecture 1 — Timer is running — press Ctrl+Space to toggle study/waste" → the specific lecture is highlighted with a pulsing glow + ring-2 + auto-scrolls into view. Lint clean, no console errors.
+
+Stage Summary:
+- Play button works for all item types (lecture/dpp/revision/test/practice) with toast feedback.
+- The started item gets a prominent pulsing highlight (ring-2 + anim-glow) on the dashboard, even when it's also the active (timed) item.
+- Auto-scrolls to the highlighted item and stays highlighted for 6 seconds.
