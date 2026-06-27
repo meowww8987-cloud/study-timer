@@ -15,6 +15,7 @@ import ChapterSelect from "@/components/study/ChapterSelect";
 import Dashboard from "@/components/study/Dashboard";
 import AnalyticsScreen from "@/components/study/AnalyticsScreen";
 import PracticeScreen from "@/components/study/PracticeScreen";
+import PracticeDetail from "@/components/study/PracticeDetail";
 
 export default function Home() {
   const screen = useStore((s) => s.screen);
@@ -87,6 +88,12 @@ export default function Home() {
         {screen === "practice" && (
           <motion.div key="practice" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
             <PracticeScreen />
+          </motion.div>
+        )}
+
+        {screen === "practiceDetail" && (
+          <motion.div key="practiceDetail" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+            <PracticeDetail />
           </motion.div>
         )}
       </AnimatePresence>

@@ -12,9 +12,11 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   return NextResponse.json({ practice });
 }
 
-// PATCH /api/practice/[id] — update a question or complete the session
+// PATCH /api/practice/[id]
 // body: { action: "mark_question", questionId, status, timeTaken, extraAdded }
 //    or { action: "complete" }
+//    or { action: "abandon" }
+//    or { action: "remark", questionId, remark }
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const body = await req.json();
@@ -28,6 +30,14 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
         timeTaken: Number(body.timeTaken || 0),
         extraAdded: Number(body.extraAdded || 0),
       },
+    });
+    return NextResponse.json({ question: updated });
+  }
+
+  if (action === "remark") {
+    const updated = await db.practiceQuestion.update({
+      where: { id: String(body.questionId) },
+      data: { remark: String(body.remark || "") },
     });
     return NextResponse.json({ question: updated });
   }

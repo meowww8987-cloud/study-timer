@@ -59,6 +59,8 @@ export interface ChapterDetail {
   }[];
   todayStudy: number;
   todayWaste: number;
+  timeByKind: Record<string, number>;
+  totalTime: number;
 }
 
 export interface StudySession {
@@ -114,6 +116,8 @@ export const api = {
     subjectName?: string;
     chapterId?: string;
     chapterName?: string;
+    itemKind?: string;
+    itemId?: string;
     startTime: string;
     endTime?: string;
     duration: number;
@@ -174,10 +178,30 @@ export const api = {
     id: string,
     data: { questionId: string; status: string; timeTaken: number; extraAdded: number }
   ) => jfetch(`/api/practice/${id}`, { method: "PATCH", body: JSON.stringify({ action: "mark_question", ...data }) }),
+  remarkPracticeQuestion: (id: string, questionId: string, remark: string) =>
+    jfetch(`/api/practice/${id}`, { method: "PATCH", body: JSON.stringify({ action: "remark", questionId, remark }) }),
   completePractice: (id: string) =>
     jfetch(`/api/practice/${id}`, { method: "PATCH", body: JSON.stringify({ action: "complete" }) }),
   abandonPractice: (id: string) =>
     jfetch(`/api/practice/${id}`, { method: "PATCH", body: JSON.stringify({ action: "abandon" }) }),
+
+  // targets
+  getTargets: (exam: string, type?: string) =>
+    jfetch<{ targets: any[] }>(`/api/targets?exam=${encodeURIComponent(exam)}${type ? `&type=${type}` : ""}`),
+  createTarget: (data: {
+    type: string;
+    exam: string;
+    title?: string;
+    expectedTime?: number;
+    items: any[];
+  }) => jfetch<{ target: any }>("/api/targets", { method: "POST", body: JSON.stringify(data) }),
+  deleteTarget: (id: string) => jfetch(`/api/targets?id=${id}`, { method: "DELETE" }),
+  toggleTargetItem: (targetId: string, itemId: string) =>
+    jfetch(`/api/targets?id=${targetId}`, { method: "PATCH", body: JSON.stringify({ action: "toggle_item", itemId }) }),
+  removeTargetItem: (targetId: string, itemId: string) =>
+    jfetch(`/api/targets?id=${targetId}`, { method: "PATCH", body: JSON.stringify({ action: "remove_item", itemId }) }),
+  updateTarget: (id: string, data: { title?: string; expectedTime?: number }) =>
+    jfetch(`/api/targets?id=${id}`, { method: "PATCH", body: JSON.stringify({ action: "update_title", ...data }) }),
 };
 
 export interface PracticeQuestion {

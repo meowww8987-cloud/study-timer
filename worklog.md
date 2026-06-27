@@ -80,3 +80,36 @@ Stage Summary:
 - Full CRUD: subjects (add/edit/delete with color+icon) and chapters (add/rename/delete with auto-seeded content).
 - Practice feature: config popup → immersive 3D practice page with per-question countdown, keyboard shortcuts (Space/←/→/↑), fullscreen, Web Audio warning sounds, auto-skip/complete, completion stats.
 - Practice analytics integrated into the dedicated Analytics page.
+
+---
+Task ID: 4
+Agent: main (Z.ai Code)
+Task: Major practice + tracker upgrades — (1) replace "Full Syllabus" with "Multiple Subject" option (choose subjects + chapters + per-subject question count + drag reorder + color-coded questions); (2) fix practice history + add practice detail analysis page (per-question time, skipped/marked/done, per-subject breakdown, accuracy, avg, remarks); (3) practice end: don't auto-exit — show timeout screen with detail link; (4) add total-time-per-kind to each tracker card (lecture/DPP/revision/test); (5) waste mode: non-blocking (user can still work — corner badge instead of full-screen overlay); (6) targets panel on subject page (today/week/next) with expected time, start-from-panel, sync completion with tracker; (7) practice time added to study time.
+
+Work Log:
+- Schema: added Practice.subjectsConfig (JSON), PracticeQuestion.subjectId/subjectName/subjectColor/chapterName/remark + "marked" status, StudySession.itemKind/itemId, Target + TargetItem models. Pushed DB.
+- Practice API: rewrote POST to accept `subjects[]` array (multi-subject), distributes questions per subject in order with color. Added remark PATCH action. Added practice time logging as a StudySession (itemKind="practice") on completion so it counts in study time.
+- Targets API: full CRUD (GET/POST/PATCH/DELETE) with toggle_item, remove_item, update_title actions.
+- Track API: complete_lecture/complete_dpp now sync TargetItems (mark completed automatically — "complete sync").
+- Chapter API: returns timeByKind (total seconds per lecture/dpp/revision/test/practice) + totalTime.
+- PracticeConfigDialog: replaced "Full Syllabus" with "Multi Subject" — subject slot rows with dropdown (pick subject), per-slot question count, ↑↓ reorder buttons, chapter multi-select, color-coded preview. Supports chapter/combined/subject/multi_subject types.
+- PracticeScreen: questions color-coded by subject (badge + ring + number color), subject badge shows current subject+chapter, progress strip colored per subject, added "Later" (M key) mark-for-later action, 5-button grid (Done/Skip/Later/Prev/+ExtraTime), finish modal does NOT auto-exit — shows "Time's Up!" or "Complete" with "View Detailed Analysis" + Analytics + Dashboard buttons.
+- PracticeDetail: dedicated page with summary header (accuracy, solved/skipped/marked/total/avg), per-subject breakdown (done/skipped/marked/time/accuracy with mini stacked bar), question-by-question list (subject-colored number, status icon+label, time bar, extra-time badge, clickable "+ Add remark" inline editor).
+- PracticeTracker: history now clickable → opens PracticeDetail page.
+- AnalyticsScreen: practice history rows clickable → PracticeDetail.
+- WasteOverlay: rewritten to be NON-BLOCKING — pointer-events-none red vignette border + corner badge with waste timer + "Back to Study" button. User can continue clicking/working while wasting time.
+- LectureTracker/DppTracker/RevisionTracker/TestPanel: each header now shows total time spent on that kind (e.g. "10s" for lectures) using chapter.timeByKind.
+- TargetsPanel: side panel on SubjectSelect with Today/This Week/Next tabs, add dialog (select lectures/DPPs + total expected time), items list with checkbox/start/remove, "Start now" button navigates to dashboard + auto-starts the item timer. Completion syncs from tracker (marking a lecture done in the dashboard auto-marks the target item done).
+- Store: added practiceRev, targetRev, activePracticeId, bumpTargets, setActivePracticeId, "practiceDetail" screen.
+- page.tsx: wired PracticeDetail screen.
+- Fixed React 19 lint rules (async-only setState in effects, ref updates in effects).
+- Verified end-to-end with Agent Browser: multi-subject practice (2 Physics + 1 Chemistry + 1 Biology) → color-coded questions → Space to solve → completion modal (not auto-exit) → "View Detailed Analysis" → PracticeDetail page with per-subject breakdown + question-by-question. Targets: add 2 lectures to Today → "Start now" → dashboard + auto-timer → Done → back to subjects → target shows 1/2 done (sync works). Waste mode: Ctrl+Space → red corner badge (non-blocking) → can still click lectures → "Back to Study". Lint clean, no console errors.
+
+Stage Summary:
+- Multi-subject practice with color-coded questions, drag-reorder, per-subject question counts.
+- Practice detail analysis page (per-question, per-subject, remarks) accessible from history + analytics.
+- Practice no longer auto-exits — shows timeout/complete modal with detail link.
+- Total time per tracker block (lecture/DPP/revision/test) shown in each card.
+- Waste mode is non-blocking — user can work while wasting time (corner badge + red border, no full-screen overlay).
+- Targets panel (today/week/next) with expected time, start-from-panel, and complete sync with the tracker.
+- Practice time counts as study time in analytics.

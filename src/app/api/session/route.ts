@@ -32,6 +32,8 @@ export async function POST(req: NextRequest) {
       subjectName: body.subjectName || null,
       chapterId: body.chapterId || null,
       chapterName: body.chapterName || null,
+      itemKind: body.itemKind || null,
+      itemId: body.itemId || null,
       startTime,
       endTime,
       duration,

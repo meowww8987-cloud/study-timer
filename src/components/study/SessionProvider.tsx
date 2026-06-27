@@ -74,6 +74,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         subjectName: item.subjectName,
         chapterId: item.chapterId,
         chapterName: item.chapterName,
+        itemKind: item.kind,
+        itemId: item.id,
         startTime: snapshot.sessionStartISO!,
         endTime: new Date().toISOString(),
         duration: snapshot.studySeconds,

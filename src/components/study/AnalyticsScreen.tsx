@@ -23,6 +23,7 @@ import {
   BarChart3,
   Brain,
   CheckCircle2,
+  ChevronRight,
   ClipboardList,
   Clock,
   Layers,
@@ -41,6 +42,7 @@ const SUBJECT_COLORS = ["#34d399", "#22d3ee", "#f59e0b", "#a78bfa", "#fb7185", "
 
 export default function AnalyticsScreen() {
   const setScreen = useStore((s) => s.setScreen);
+  const setActivePracticeId = useStore((s) => s.setActivePracticeId);
   const statsRev = useStore((s) => s.statsRev);
   const [range, setRange] = useState<Range>("week");
   const [data, setData] = useState<AnalyticsData | null>(null);
@@ -352,7 +354,11 @@ export default function AnalyticsScreen() {
               ) : (
                 <div className="max-h-72 space-y-1.5 overflow-y-auto pr-1">
                   {data.practiceHistory.map((p) => (
-                    <div key={p.id} className="flex items-center gap-3 rounded-lg border border-white/8 bg-white/3 px-3 py-2">
+                    <button
+                      key={p.id}
+                      onClick={() => { setActivePracticeId(p.id); setScreen("practiceDetail"); }}
+                      className="flex w-full items-center gap-3 rounded-lg border border-white/8 bg-white/3 px-3 py-2 text-left transition-colors hover:border-violet-500/40 hover:bg-violet-500/8"
+                    >
                       <Brain className="h-3.5 w-3.5 shrink-0 text-violet-400" />
                       <div className="min-w-0 flex-1">
                         <div className="truncate text-xs font-semibold">
@@ -369,7 +375,8 @@ export default function AnalyticsScreen() {
                         <span className="font-bold text-violet-300">{p.accuracy}%</span>
                         <span className="text-muted-foreground">{fmtDurationShort(p.totalTime)}</span>
                       </div>
-                    </div>
+                      <ChevronRight className="h-3 w-3 text-muted-foreground" />
+                    </button>
                   ))}
                 </div>
               )}

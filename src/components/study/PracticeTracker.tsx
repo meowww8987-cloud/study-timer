@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { Brain, ChevronRight, Clock, History, Play, Target } from "lucide-react";
 import { api, fmtDurationShort, type PracticeSession } from "@/lib/api";
@@ -19,8 +19,8 @@ export default function PracticeTracker({
   const [history, setHistory] = useState<PracticeSession[]>([]);
   const [showHistory, setShowHistory] = useState(false);
   const setScreen = useStore((s) => s.setScreen);
+  const setActivePracticeId = useStore((s) => s.setActivePracticeId);
 
-  // fetch all chapters of this subject for the config dialog
   const [allChapters, setAllChapters] = useState<{ id: string; name: string }[]>([]);
 
   async function openConfig() {
@@ -36,23 +36,21 @@ export default function PracticeTracker({
   async function loadHistory() {
     try {
       const { sessions } = await api.getPracticeHistory();
-      setHistory(sessions.slice(0, 5));
+      setHistory(sessions.slice(0, 6));
       setShowHistory(true);
     } catch {
       toast.error("Could not load history");
     }
   }
 
-  function resumeActive() {
-    setScreen("practice");
+  function openDetail(id: string) {
+    setActivePracticeId(id);
+    setScreen("practiceDetail");
   }
 
   return (
     <div className="glass-strong relative flex h-full flex-col overflow-hidden rounded-2xl p-5">
-      <div
-        className="absolute -right-8 -top-8 h-32 w-32 rounded-full blur-3xl"
-        style={{ backgroundColor: "#a78bfa", opacity: 0.18 }}
-      />
+      <div className="absolute -right-8 -top-8 h-32 w-32 rounded-full blur-3xl" style={{ backgroundColor: "#a78bfa", opacity: 0.18 }} />
       <div className="mb-4 flex items-center justify-between">
         <div className="flex items-center gap-2">
           <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-violet-500/40 bg-violet-500/15">
@@ -60,26 +58,19 @@ export default function PracticeTracker({
           </div>
           <h3 className="text-sm font-bold uppercase tracking-wider">Practice</h3>
         </div>
-        <button
-          onClick={loadHistory}
-          className="flex items-center gap-1 text-[10px] font-semibold text-muted-foreground transition-colors hover:text-white"
-        >
+        <button onClick={loadHistory} className="flex items-center gap-1 text-[10px] font-semibold text-muted-foreground transition-colors hover:text-white">
           <History className="h-3 w-3" /> History
         </button>
       </div>
 
-      <div className="flex flex-1 flex-col justify-center py-4">
-        <motion.div
-          initial={{ scale: 0.9, opacity: 0 }}
-          animate={{ scale: 1, opacity: 1 }}
-          className="mb-4 text-center"
-        >
+      <div className="flex flex-1 flex-col justify-center py-2">
+        <motion.div initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="mb-4 text-center">
           <div className="mx-auto mb-2 flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-violet-500 to-fuchsia-500 shadow-lg shadow-violet-500/30 anim-float-sm">
             <Target className="h-7 w-7 text-white" />
           </div>
           <div className="text-sm font-bold text-white">Timed Question Practice</div>
           <div className="mt-1 text-xs text-muted-foreground">
-            Solve questions against a per-question countdown with sound warnings.
+            Multi-subject, per-question countdown, sound warnings &amp; detailed analysis.
           </div>
         </motion.div>
 
@@ -94,45 +85,45 @@ export default function PracticeTracker({
         <div className="mt-3 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[10px] text-muted-foreground">
           <span><kbd className="rounded bg-white/10 px-1 font-mono">Space</kbd> done</span>
           <span><kbd className="rounded bg-white/10 px-1 font-mono">→</kbd> skip</span>
+          <span><kbd className="rounded bg-white/10 px-1 font-mono">M</kbd> later</span>
           <span><kbd className="rounded bg-white/10 px-1 font-mono">↑</kbd> +time</span>
         </div>
       </div>
 
-      {/* history popover */}
+      {/* history — clickable to open detail */}
       {showHistory && (
         <div className="mt-3 border-t border-white/8 pt-3">
-          <div className="mb-2 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-            Recent sessions
-          </div>
-          <div className="max-h-32 space-y-1 overflow-y-auto pr-1">
+          <div className="mb-2 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Recent sessions (click to view detail)</div>
+          <div className="max-h-40 space-y-1 overflow-y-auto pr-1">
             {history.length === 0 && (
-              <div className="py-3 text-center text-[11px] text-muted-foreground">No practice yet.</div>
+              <div className="py-3 text-center text-[11px] text-muted-foreground">No practice yet. Start your first one!</div>
             )}
             {history.map((p) => {
               const done = p.questions.filter((q) => q.status === "done").length;
               const total = p.totalQuestions;
               const acc = total ? Math.round((done / total) * 100) : 0;
+              const time = p.questions.reduce((a, q) => a + (q.timeTaken || 0), 0);
               return (
-                <div key={p.id} className="flex items-center gap-2 rounded-lg bg-white/3 px-2 py-1.5 text-[11px]">
-                  <Clock className="h-3 w-3 text-violet-400" />
-                  <span className="flex-1 truncate">
-                    {p.subjectName} · {total}Q
+                <button
+                  key={p.id}
+                  onClick={() => openDetail(p.id)}
+                  className="flex w-full items-center gap-2 rounded-lg border border-white/8 bg-white/3 px-2 py-1.5 text-left text-[11px] transition-colors hover:border-violet-500/40 hover:bg-violet-500/8"
+                >
+                  <Clock className="h-3 w-3 shrink-0 text-violet-400" />
+                  <span className="min-w-0 flex-1 truncate">
+                    {p.subjectName || "Multi-subject"} · {total}Q
                   </span>
                   <span className="font-mono font-bold text-emerald-400">{acc}%</span>
-                  <span className="font-mono text-muted-foreground">{fmtDurationShort(p.questions.reduce((a, q) => a + q.timeTaken, 0))}</span>
-                </div>
+                  <span className="font-mono text-muted-foreground">{fmtDurationShort(time)}</span>
+                  <ChevronRight className="h-3 w-3 text-muted-foreground" />
+                </button>
               );
             })}
           </div>
         </div>
       )}
 
-      <PracticeConfigDialog
-        open={configOpen}
-        onOpenChange={setConfigOpen}
-        chapters={allChapters}
-        subjectName={chapter.subject.name}
-      />
+      <PracticeConfigDialog open={configOpen} onOpenChange={setConfigOpen} chapters={allChapters} subjectName={chapter.subject.name} />
     </div>
   );
 }

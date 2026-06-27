@@ -1,11 +1,11 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { Check, Pause, Play, RotateCcw, RefreshCw, History, Square } from "lucide-react";
+import { Check, Clock, Pause, Play, RotateCcw, RefreshCw, History, Square } from "lucide-react";
 import { api, type ChapterDetail } from "@/lib/api";
 import { useSession } from "./SessionProvider";
 import { useStore } from "@/lib/store";
-import { fmtClock } from "@/lib/api";
+import { fmtClock, fmtDurationShort } from "@/lib/api";
 import { toast } from "sonner";
 
 export default function RevisionTracker({
@@ -19,6 +19,7 @@ export default function RevisionTracker({
 }) {
   const count = chapter.revisions[0]?.count ?? 0;
   const lastAt = chapter.revisions[0]?.lastAt;
+  const revTime = chapter.timeByKind?.revision || 0;
   const { startItem, isActive, stopActive, doneActive } = useSession();
   const activeItem = useStore((s) => s.study.activeItem);
   const studySeconds = useStore((s) => s.study.studySeconds);
@@ -67,6 +68,12 @@ export default function RevisionTracker({
           </button>
         )}
       </div>
+
+      {revTime > 0 && (
+        <div className="mb-1 flex items-center gap-1 rounded-full bg-amber-500/10 px-2.5 py-0.5 text-[10px] font-bold text-amber-400">
+          <Clock className="h-2.5 w-2.5" /> {fmtDurationShort(revTime)} total
+        </div>
+      )}
 
       <motion.div
         key={count}

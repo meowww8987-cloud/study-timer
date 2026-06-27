@@ -2,8 +2,8 @@
 
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Award, Check, Plus, TestTube2, Trash2, Trophy, Square, Play } from "lucide-react";
-import { api, fmtClock, type ChapterDetail } from "@/lib/api";
+import { Award, Check, Clock, Plus, TestTube2, Trash2, Trophy, Square, Play } from "lucide-react";
+import { api, fmtClock, fmtDurationShort, type ChapterDetail } from "@/lib/api";
 import { useSession } from "./SessionProvider";
 import { useStore } from "@/lib/store";
 import { toast } from "sonner";
@@ -104,6 +104,7 @@ export default function TestPanel({
   }
 
   const recent = chapter.tests.slice(0, 8);
+  const testTime = chapter.timeByKind?.test || 0;
 
   return (
     <div className="glass-strong flex h-full flex-col rounded-2xl p-5">
@@ -114,9 +115,16 @@ export default function TestPanel({
           </div>
           <h3 className="text-sm font-bold uppercase tracking-wider">Tests</h3>
         </div>
-        <span className="font-mono text-xs font-semibold text-muted-foreground">
-          {chapter.tests.length} logged
-        </span>
+        <div className="flex items-center gap-2 text-xs">
+          {testTime > 0 && (
+            <span className="flex items-center gap-1 rounded-full bg-violet-500/10 px-2 py-0.5 font-mono font-bold text-violet-300">
+              <Clock className="h-2.5 w-2.5" /> {fmtDurationShort(testTime)}
+            </span>
+          )}
+          <span className="font-mono font-semibold text-muted-foreground">
+            {chapter.tests.length} logged
+          </span>
+        </div>
       </div>
 
       {/* type tabs */}

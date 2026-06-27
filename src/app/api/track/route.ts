@@ -23,6 +23,11 @@ export async function POST(req: NextRequest) {
       where: { id: body.id },
       data: { completed: true, completedAt: new Date() },
     });
+    // sync targets
+    await db.targetItem.updateMany({
+      where: { kind: "lecture", itemId: body.id },
+      data: { completed: true, completedAt: new Date() },
+    });
     return NextResponse.json({ lecture: updated });
   }
 
@@ -41,6 +46,11 @@ export async function POST(req: NextRequest) {
     const updated = await db.dpp.update({
       where: { id: body.id },
       data: { status: "done", doneAt: new Date() },
+    });
+    // sync targets
+    await db.targetItem.updateMany({
+      where: { kind: "dpp", itemId: body.id },
+      data: { completed: true, completedAt: new Date() },
     });
     return NextResponse.json({ dpp: updated });
   }

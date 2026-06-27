@@ -2,8 +2,8 @@
 
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Check, Plus, Play, Square, Trash2, Video } from "lucide-react";
-import { api, type ChapterDetail } from "@/lib/api";
+import { Check, Clock, Plus, Play, Square, Trash2, Video } from "lucide-react";
+import { api, fmtDurationShort, type ChapterDetail } from "@/lib/api";
 import { useSession } from "./SessionProvider";
 import { useStore } from "@/lib/store";
 import { toast } from "sonner";
@@ -78,6 +78,8 @@ export default function LectureTracker({
     });
   }
 
+  const lectureTime = chapter.timeByKind?.lecture || 0;
+
   return (
     <div className="glass-strong flex h-full flex-col rounded-2xl p-5">
       <div className="mb-4 flex items-center justify-between">
@@ -87,9 +89,16 @@ export default function LectureTracker({
           </div>
           <h3 className="text-sm font-bold uppercase tracking-wider">Lectures</h3>
         </div>
-        <span className="font-mono text-xs font-semibold text-muted-foreground">
-          {done}/{total} · {pct}%
-        </span>
+        <div className="flex items-center gap-2 text-xs">
+          {lectureTime > 0 && (
+            <span className="flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 font-mono font-bold text-emerald-400">
+              <Clock className="h-2.5 w-2.5" /> {fmtDurationShort(lectureTime)}
+            </span>
+          )}
+          <span className="font-mono font-semibold text-muted-foreground">
+            {done}/{total} · {pct}%
+          </span>
+        </div>
       </div>
 
       <div className="mb-3 h-1.5 overflow-hidden rounded-full bg-white/8">
