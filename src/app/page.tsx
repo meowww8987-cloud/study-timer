@@ -31,13 +31,19 @@ export default function Home() {
   const setProfile = useStore((s) => s.setProfile);
 
   useEffect(() => {
-    api
-      .getProfile()
-      .then(({ profile }) => {
-        setProfile(profile);
-        setScreen(profile ? "subjects" : "onboarding");
-      })
-      .catch(() => setScreen("onboarding"));
+    // register service worker for offline support
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch(() => {});
+    }
+    // check server availability first, then load profile
+    import("@/lib/local-db").then(({ checkServerAvailability }) => {
+      return checkServerAvailability();
+    }).then(() => {
+      return api.getProfile();
+    }).then(({ profile }) => {
+      setProfile(profile);
+      setScreen(profile ? "subjects" : "onboarding");
+    }).catch(() => setScreen("onboarding"));
   }, [setProfile, setScreen]);
 
   return (

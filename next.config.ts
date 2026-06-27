@@ -1,8 +1,12 @@
 import type { NextConfig } from "next";
 
+const isStaticExport = process.env.NEXT_OUTPUT === "export";
+
 const nextConfig: NextConfig = {
-  output: "standalone",
-  /* config options here */
+  // Use standalone for server deployment, export for Capacitor APK
+  output: isStaticExport ? "export" : "standalone",
+  // For static export, we need to handle images differently
+  images: isStaticExport ? { unoptimized: true } : undefined,
   typescript: {
     ignoreBuildErrors: true,
   },

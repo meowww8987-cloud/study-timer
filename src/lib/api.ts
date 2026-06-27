@@ -1,4 +1,8 @@
 // Typed fetch helpers for the study tracker API.
+// Uses server API when available, falls back to IndexedDB local storage for offline/Capacitor.
+
+import { shouldUseLocalDB } from "./local-db";
+import { localApi } from "./api-local";
 
 export interface Profile {
   id: string;
@@ -102,7 +106,7 @@ async function jfetch<T>(url: string, init?: RequestInit): Promise<T> {
   return res.json() as Promise<T>;
 }
 
-export const api = {
+export const _api = {
   getProfile: () => jfetch<{ profile: Profile | null }>("/api/profile"),
   saveProfile: (data: { exam: string; examName: string; examDate: string }) =>
     jfetch<{ profile: Profile }>("/api/profile", { method: "POST", body: JSON.stringify(data) }),
@@ -238,6 +242,21 @@ export const api = {
       method: "DELETE",
     }),
 };
+
+// ===== Hybrid API: use local IndexedDB when offline/Capacitor, server API otherwise =====
+function hybrid<T extends Record<string, any>>(serverApi: T, localApiObj: any): T {
+  return new Proxy(serverApi, {
+    get(_target, prop: string) {
+      const useLocal = shouldUseLocalDB();
+      if (useLocal && prop in localApiObj) {
+        return localApiObj[prop];
+      }
+      return (serverApi as any)[prop];
+    },
+  }) as T;
+}
+
+export const api = hybrid(_api, localApi);
 
 export interface RevisionScheduleItem {
   id: string;

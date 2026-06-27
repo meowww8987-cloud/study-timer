@@ -335,3 +335,27 @@ Stage Summary:
 - Play button works for all item types (lecture/dpp/revision/test/practice) with toast feedback.
 - The started item gets a prominent pulsing highlight (ring-2 + anim-glow) on the dashboard, even when it's also the active (timed) item.
 - Auto-scrolls to the highlighted item and stays highlighted for 6 seconds.
+
+---
+Task ID: 10
+Agent: main (Z.ai Code)
+Task: Add offline storage (IndexedDB) + APK build support (Capacitor) + PWA service worker.
+
+Work Log:
+- Installed `idb` package for IndexedDB access.
+- Created `src/lib/local-db.ts` — IndexedDB database with 13 object stores mirroring the Prisma schema (profile, subjects, chapters, lectures, dpps, revisions, tests, sessions, practices, practiceQuestions, targets, targetItems, revisionSchedule). Includes seedLocalDB() that populates all exam syllabi on first launch. Added environment detection: isNative() checks for Capacitor, shouldUseLocalDB() checks for native/local-mode/server-down. checkServerAvailability() probes the server. setLocalDBMode() lets users force offline mode.
+- Created `src/lib/api-local.ts` — a complete client-side API module that mirrors every method in api.ts using IndexedDB. Includes: profile CRUD, subject CRUD, chapter CRUD, track (lectures/dpps/revisions), sessions, tests, stats, analytics, practice (create/active/get/history/mark/remark/complete/abandon), targets (CRUD + sync), streak, leaderboard, study plan, export/import, reset. All data stays in the browser — no server needed.
+- Modified `src/lib/api.ts` to use a Proxy-based hybrid approach: the `api` object checks `shouldUseLocalDB()` on every method call. If true (Capacitor/offline/local-mode), it routes to `localApi` (IndexedDB). If false (web with server), it routes to `_api` (server fetch). This means the entire app works in both modes without any component changes.
+- Added service worker (`public/sw.js`) — caches the app shell on install, uses network-first for API requests (falls back to cache), cache-first for static assets. Registered in page.tsx on app load.
+- Added PWA manifest (`public/manifest.json`) with app name, icons, theme color. Generated app icons (192px + 512px) using AI image generation. Added appleWebApp meta tags to layout.tsx.
+- Created `capacitor.config.ts` — Capacitor configuration (appId: com.studyforge.app, webDir: out).
+- Updated `next.config.ts` — supports both standalone (server) and export (Capacitor) output modes via NEXT_OUTPUT env var.
+- Added package.json scripts: build:static, cap:sync, cap:add:android, cap:open:android, apk:build.
+- Created `APK_BUILD_GUIDE.md` — comprehensive step-by-step guide for building the Android APK.
+- Verified: app loads correctly, service worker registered and activated, manifest served, lint clean, no console errors.
+
+Stage Summary:
+- **Offline storage**: Full IndexedDB data layer — all features work without a server. Auto-seeds syllabus on first launch.
+- **PWA**: Service worker caches app shell + API responses. Installable on any device via browser "Add to Home Screen".
+- **APK**: Capacitor config + build scripts + guide. Run `bun run apk:build` on a machine with Android Studio to generate the APK.
+- **Hybrid architecture**: App auto-detects environment — uses server API when available, IndexedDB when offline/Capacitor.
