@@ -10,7 +10,6 @@ import TiltCard from "./TiltCard";
 import TopBar from "./TopBar";
 import { SubjectIcon } from "./SubjectIcon";
 import TargetsPanel from "./TargetsPanel";
-import NextExamWidget from "./NextExamWidget";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 const COLOR_OPTIONS = ["#34d399", "#22d3ee", "#f59e0b", "#a78bfa", "#fb7185", "#84cc16"];
@@ -88,8 +87,6 @@ export default function SubjectSelect() {
         ) : (
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1fr_22rem]">
             <div className="space-y-5">
-              {/* Next Exam Widget — prominent at top */}
-              {profile && <NextExamWidget profile={profile} />}
               {/* Subject grid */}
               <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
             {subjects.map((s, i) => {

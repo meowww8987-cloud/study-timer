@@ -277,3 +277,25 @@ Stage Summary:
 - Target sync: pull items from week/next-exam into today/week targets.
 - Import backup: restore from JSON file.
 - Reset database: dedicated danger-zone button with double confirmation.
+
+---
+Task ID: 7
+Agent: main (Z.ai Code)
+Task: Fix Next Exam target — it should be a custom exam (class test/weekly test) with its own date, NOT tied to the main profile exam countdown. Move the countdown widget INTO the targets panel (below items), not a standalone prominent widget at the top.
+
+Work Log:
+- Updated targets API POST to accept `targetDate` field. Updated PATCH `update_title` action to accept `targetDate` updates.
+- Updated api.ts: `createTarget` and `updateTarget` now accept `targetDate`.
+- Added `targetDate` to the `TargetData` interface in TargetsPanel.
+- Built `NextExamCountdown` component INSIDE TargetsPanel — renders only when `activeType === "next"`, shown below the target items list. Features:
+  - If no date set: shows "SET EXAM DATE" section with date picker + "Set" button. Asks "When is this class test / weekly exam?"
+  - If date set: shows "TIME LEFT" countdown (days/hours/mins/secs), exam date, "Change date" button. Turns red when ≤7 days.
+  - If no target exists yet: creates a new "next" target with the date (no items needed).
+  - `clearDate` resets the date and shows the picker again.
+- Removed standalone `NextExamWidget` from the top of SubjectSelect. Removed its import.
+- Verified: Next Exam tab shows date picker → set date via API → countdown appears (17 days, 13h:47m:14s, Wed Jul 15). No standalone widget at top. Lint clean, no errors.
+
+Stage Summary:
+- "Next Exam" target = custom exam (class test/weekly test) with its own date, not tied to profile exam.
+- Countdown widget is part of the targets panel (below items), not a standalone section.
+- User can set/change the exam date from within the panel.

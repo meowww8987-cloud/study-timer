@@ -51,6 +51,7 @@ interface TargetData {
   type: string;
   title: string;
   expectedTime: number;
+  targetDate: string | null;
   items: TargetItemData[];
 }
 
@@ -205,7 +206,137 @@ export default function TargetsPanel({ subject }: { subject: { id: string; name:
         {items.length === 0 && <div className="py-4 text-center text-[11px] text-muted-foreground">No {meta.label.toLowerCase()} targets yet.</div>}
       </div>
 
+      {/* Next Exam countdown widget — only for "next" tab, shown below items */}
+      {activeType === "next" && (
+        <NextExamCountdown target={myTarget} subject={subject} onSaved={() => bumpTargets()} />
+      )}
+
       <SimpleAddDialog open={addOpen} onOpenChange={setAddOpen} targetType={activeType} subject={subject} chapters={chapters} allSubjects={allSubjects} onSaved={() => { bumpTargets(); setAddOpen(false); }} />
+    </div>
+  );
+}
+
+// ===== Next Exam Countdown — part of the targets panel =====
+function NextExamCountdown({ target, subject, onSaved }: { target: TargetData | undefined; subject: { exam: string }; onSaved: () => void }) {
+  const [examDate, setExamDate] = useState(target?.targetDate ? target.targetDate.slice(0, 10) : "");
+  const [t, setT] = useState({ days: 0, hours: 0, mins: 0, secs: 0 });
+  const [forceEdit, setForceEdit] = useState(false);
+  const editing = forceEdit || !target?.targetDate;
+
+  useEffect(() => {
+    if (!target?.targetDate) return;
+    const target_ms = new Date(target.targetDate).getTime();
+    const update = () => {
+      const now = Date.now();
+      let d = Math.max(0, target_ms - now);
+      const days = Math.floor(d / 86400000);
+      d -= days * 86400000;
+      const hours = Math.floor(d / 3600000);
+      d -= hours * 3600000;
+      const mins = Math.floor(d / 60000);
+      d -= mins * 60000;
+      const secs = Math.floor(d / 1000);
+      setT({ days, hours, mins, secs });
+    };
+    update();
+    const id = setInterval(update, 1000);
+    return () => clearInterval(id);
+  }, [target?.targetDate]);
+
+  async function saveDate() {
+    if (!examDate) return;
+    try {
+      if (target) {
+        await api.updateTarget(target.id, { targetDate: new Date(examDate).toISOString() });
+      } else {
+        // create a new "next" target with just the date (no items yet)
+        await api.createTarget({
+          type: "next",
+          exam: subject.exam,
+          title: "Next Exam",
+          expectedTime: 0,
+          targetDate: new Date(examDate).toISOString(),
+          items: [],
+        });
+      }
+      toast.success("Exam date set");
+      setForceEdit(false);
+      onSaved();
+    } catch {
+      toast.error("Could not save date");
+    }
+  }
+
+  async function clearDate() {
+    if (!target) return;
+    try {
+      await api.updateTarget(target.id, { targetDate: null });
+      setExamDate("");
+      setForceEdit(true);
+      onSaved();
+    } catch {
+      toast.error("Could not clear date");
+    }
+  }
+
+  const urgent = t.days <= 7 && target?.targetDate;
+  const color = urgent ? "#fb7185" : "#a78bfa";
+
+  if (editing || !target?.targetDate) {
+    return (
+      <div className="mt-3 rounded-xl border border-violet-500/30 bg-violet-500/5 p-3">
+        <div className="mb-2 flex items-center gap-1.5">
+          <Flag className="h-3.5 w-3.5 text-violet-500" />
+          <span className="text-[10px] font-bold uppercase tracking-wider text-violet-500">Set Exam Date</span>
+        </div>
+        <p className="mb-2 text-[10px] text-muted-foreground">When is this class test / weekly exam?</p>
+        <div className="flex gap-2">
+          <input
+            type="date"
+            value={examDate}
+            onChange={(e) => setExamDate(e.target.value)}
+            className="flex-1 rounded-lg border border-border bg-card px-3 py-2 text-sm outline-none focus:border-violet-500/60 [color-scheme:dark]"
+          />
+          <button
+            onClick={saveDate}
+            disabled={!examDate}
+            className="rounded-lg bg-violet-500 px-3 py-2 text-xs font-bold text-white transition-transform hover:scale-105 disabled:opacity-50"
+          >
+            Set
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className={`relative mt-3 overflow-hidden rounded-xl border p-4 ${urgent ? "border-rose-500/40 bg-rose-500/5" : "border-violet-500/30 bg-violet-500/5"}`}>
+      <div className="pointer-events-none absolute -top-10 left-1/2 h-24 w-48 -translate-x-1/2 rounded-full blur-2xl" style={{ backgroundColor: color, opacity: 0.15 }} />
+      <div className="relative">
+        <div className="mb-2 flex items-center justify-between">
+          <div className="flex items-center gap-1.5">
+            <AlarmClock className="h-3.5 w-3.5" style={{ color }} />
+            <span className="text-[10px] font-bold uppercase tracking-wider" style={{ color }}>Time Left</span>
+          </div>
+          <button onClick={clearDate} className="text-[9px] text-muted-foreground transition-colors hover:text-rose-500">Change date</button>
+        </div>
+        <div className="text-center">
+          <div className="flex items-baseline justify-center gap-1">
+            <span className="font-mono text-3xl font-black tabular-nums" style={{ color }}>{t.days}</span>
+            <span className="text-[10px] font-bold text-muted-foreground">days</span>
+          </div>
+          <div className="mt-0.5 flex items-center justify-center gap-2 font-mono text-xs font-bold text-foreground">
+            <span>{String(t.hours).padStart(2, "0")}h</span>
+            <span className="text-muted-foreground">:</span>
+            <span>{String(t.mins).padStart(2, "0")}m</span>
+            <span className="text-muted-foreground">:</span>
+            <span style={{ color }}>{String(t.secs).padStart(2, "0")}s</span>
+          </div>
+          <div className="mt-1 text-[9px] text-muted-foreground">
+            {new Date(target.targetDate).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

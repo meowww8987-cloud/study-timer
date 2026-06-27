@@ -198,6 +198,7 @@ export const api = {
     exam: string;
     title?: string;
     expectedTime?: number;
+    targetDate?: string;
     items: any[];
   }) => jfetch<{ target: any }>("/api/targets", { method: "POST", body: JSON.stringify(data) }),
   deleteTarget: (id: string) => jfetch(`/api/targets?id=${id}`, { method: "DELETE" }),
@@ -205,7 +206,7 @@ export const api = {
     jfetch(`/api/targets?id=${targetId}`, { method: "PATCH", body: JSON.stringify({ action: "toggle_item", itemId }) }),
   removeTargetItem: (targetId: string, itemId: string) =>
     jfetch(`/api/targets?id=${targetId}`, { method: "PATCH", body: JSON.stringify({ action: "remove_item", itemId }) }),
-  updateTarget: (id: string, data: { title?: string; expectedTime?: number }) =>
+  updateTarget: (id: string, data: { title?: string; expectedTime?: number; targetDate?: string | null }) =>
     jfetch(`/api/targets?id=${id}`, { method: "PATCH", body: JSON.stringify({ action: "update_title", ...data }) }),
 
   // leaderboard

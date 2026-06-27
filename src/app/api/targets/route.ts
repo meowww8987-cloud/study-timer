@@ -17,7 +17,7 @@ export async function GET(req: NextRequest) {
 }
 
 // POST /api/targets — create a target with items
-// body: { type, exam, title?, expectedTime?, items: [{kind, itemId?, chapterId?, chapterName?, subjectId?, subjectName?, subjectColor?, title, expectedTime?}] }
+// body: { type, exam, title?, expectedTime?, targetDate?, items: [...] }
 export async function POST(req: NextRequest) {
   const body = await req.json();
   const type = String(body.type || "today");
@@ -25,6 +25,7 @@ export async function POST(req: NextRequest) {
   const title = String(body.title || "");
   const expectedTime = Number(body.expectedTime || 0);
   const items = Array.isArray(body.items) ? body.items : [];
+  const targetDate = body.targetDate ? new Date(body.targetDate) : null;
 
   const target = await db.target.create({
     data: {
@@ -32,6 +33,7 @@ export async function POST(req: NextRequest) {
       exam,
       title,
       expectedTime,
+      targetDate,
       items: {
         create: items.map((it: any) => ({
           kind: String(it.kind || "lecture"),
@@ -82,10 +84,11 @@ export async function PATCH(req: NextRequest) {
   }
 
   if (action === "update_title") {
-    const target = await db.target.update({
-      where: { id },
-      data: { title: String(body.title || ""), expectedTime: Number(body.expectedTime || 0) },
-    });
+    const data: { title?: string; expectedTime?: number; targetDate?: Date | null } = {};
+    if (body.title !== undefined) data.title = String(body.title);
+    if (body.expectedTime !== undefined) data.expectedTime = Number(body.expectedTime);
+    if (body.targetDate !== undefined) data.targetDate = body.targetDate ? new Date(body.targetDate) : null;
+    const target = await db.target.update({ where: { id }, data });
     return NextResponse.json({ target });
   }
 
