@@ -15,10 +15,16 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "StudyForge — 3D Study Tracker",
+  title: "StudyForge — Study Tracker",
   description:
     "Track every minute you study, every lecture you finish, every DPP you crush, and every test you ace. Built for NEET & JEE warriors.",
   keywords: ["study tracker", "NEET", "JEE", "DPP", "lectures", "revision", "exam timer"],
+  manifest: "/manifest.json",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "black-translucent",
+    title: "StudyForge",
+  },
 };
 
 export default function RootLayout({

@@ -30,6 +30,7 @@ export default function ToolsHub() {
   const setScreen = useStore((s) => s.setScreen);
 
   const tools: ToolCard[] = [
+    { title: "Smart Study Plan", desc: "AI-generated day-by-day plan based on your pace & days left", icon: Target, color: "#a78bfa", screen: () => setScreen("plan"), id: "plan" },
     { title: "Streak Tracker", desc: "Daily study streak with fire emoji & 30-day heatmap", icon: Flame, color: "#f59e0b", screen: () => setScreen("streak"), id: "streak" },
     { title: "Pomodoro Timer", desc: "25/5 focus-break cycles with sound & auto-switching", icon: Clock, color: "#34d399", screen: () => setScreen("pomodoro"), id: "pomodoro" },
     { title: "Revision Scheduler", desc: "Spaced repetition — never forget what you learned", icon: RefreshCw, color: "#a78bfa", screen: () => setScreen("revision"), id: "revision" },

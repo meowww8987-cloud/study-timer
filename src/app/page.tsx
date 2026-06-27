@@ -23,6 +23,7 @@ import StreakTracker from "@/components/study/StreakTracker";
 import ToolsHub from "@/components/study/ToolsHub";
 import Leaderboard from "@/components/study/Leaderboard";
 import ExportPage from "@/components/study/ExportPage";
+import StudyPlanGenerator from "@/components/study/StudyPlanGenerator";
 
 export default function Home() {
   const screen = useStore((s) => s.screen);
@@ -138,6 +139,12 @@ export default function Home() {
         {screen === "export" && (
           <motion.div key="export" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
             <ExportPage />
+          </motion.div>
+        )}
+
+        {screen === "plan" && (
+          <motion.div key="plan" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+            <StudyPlanGenerator />
           </motion.div>
         )}
       </AnimatePresence>
