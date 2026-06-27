@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 
 // GET /api/chapters?subjectId=...
-// Returns chapters with lecture/dpp/revision/test progress + today's study time per chapter
 export async function GET(req: NextRequest) {
   const subjectId = req.nextUrl.searchParams.get("subjectId") || "";
 
@@ -57,4 +56,45 @@ export async function GET(req: NextRequest) {
   );
 
   return NextResponse.json({ chapters: result });
+}
+
+// POST /api/chapters — add a chapter to a subject (with default lectures+dpps)
+export async function POST(req: NextRequest) {
+  const body = await req.json();
+  const subjectId = String(body.subjectId || "");
+  const name = String(body.name || "").trim();
+  if (!subjectId || !name) {
+    return NextResponse.json({ error: "subjectId and name required" }, { status: 400 });
+  }
+  const count = await db.chapter.count({ where: { subjectId } });
+  const chapter = await db.chapter.create({
+    data: { subjectId, name, order: count },
+  });
+  // seed a couple of lectures + dpps + revision counter for convenience
+  for (let i = 1; i <= 4; i++) {
+    await db.lecture.create({ data: { chapterId: chapter.id, title: `Lecture ${i}`, order: i } });
+  }
+  for (let i = 1; i <= 3; i++) {
+    await db.dpp.create({ data: { chapterId: chapter.id, title: `DPP ${i}`, order: i } });
+  }
+  await db.revision.create({ data: { chapterId: chapter.id, count: 0 } });
+  return NextResponse.json({ chapter });
+}
+
+// PATCH /api/chapters?id=... — rename
+export async function PATCH(req: NextRequest) {
+  const id = req.nextUrl.searchParams.get("id") || "";
+  const body = await req.json();
+  const chapter = await db.chapter.update({
+    where: { id },
+    data: { name: String(body.name || "Chapter") },
+  });
+  return NextResponse.json({ chapter });
+}
+
+// DELETE /api/chapters?id=...
+export async function DELETE(req: NextRequest) {
+  const id = req.nextUrl.searchParams.get("id") || "";
+  await db.chapter.delete({ where: { id } });
+  return NextResponse.json({ ok: true });
 }

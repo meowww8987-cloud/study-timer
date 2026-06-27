@@ -21,6 +21,7 @@ import {
   Activity,
   AlertTriangle,
   BarChart3,
+  Brain,
   CheckCircle2,
   ClipboardList,
   Clock,
@@ -329,6 +330,50 @@ export default function AnalyticsScreen() {
                 </div>
               )}
             </div>
+
+            {/* practice analytics */}
+            <div className="glass-strong rounded-2xl p-5">
+              <div className="mb-4 flex items-center gap-2">
+                <Brain className="h-4 w-4 text-violet-400" />
+                <h3 className="text-sm font-bold uppercase tracking-wider">Practice Analytics</h3>
+              </div>
+              <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <PracticeStat label="Sessions" value={data.practiceTotals.sessions} color="#a78bfa" />
+                <PracticeStat label="Questions" value={data.practiceTotals.questions} color="#34d399" />
+                <PracticeStat label="Solved" value={data.practiceTotals.done} color="#22d3ee" />
+                <PracticeStat label="Avg Accuracy" value={
+                  data.practiceTotals.questions
+                    ? Math.round((data.practiceTotals.done / data.practiceTotals.questions) * 100)
+                    : 0
+                } suffix="%" color="#f59e0b" />
+              </div>
+              {data.practiceHistory.length === 0 ? (
+                <div className="py-6 text-center text-xs text-muted-foreground">No practice sessions yet. Start one from a chapter dashboard.</div>
+              ) : (
+                <div className="max-h-72 space-y-1.5 overflow-y-auto pr-1">
+                  {data.practiceHistory.map((p) => (
+                    <div key={p.id} className="flex items-center gap-3 rounded-lg border border-white/8 bg-white/3 px-3 py-2">
+                      <Brain className="h-3.5 w-3.5 shrink-0 text-violet-400" />
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate text-xs font-semibold">
+                          {p.subjectName} · {p.totalQuestions}Q
+                        </div>
+                        <div className="text-[10px] text-muted-foreground">
+                          {p.type.replace("_", " ")} · {new Date(p.startedAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
+                          {p.chapterNames && p.chapterNames !== "Full Syllabus" ? ` · ${p.chapterNames}` : ""}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-3 text-[10px] font-mono">
+                        <span className="text-emerald-400">{p.done} done</span>
+                        <span className="text-rose-400">{p.skipped} skip</span>
+                        <span className="font-bold text-violet-300">{p.accuracy}%</span>
+                        <span className="text-muted-foreground">{fmtDurationShort(p.totalTime)}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         )}
       </main>
@@ -413,6 +458,28 @@ function MiniBar({ label, pct, color }: { label: string; pct: number; color: str
           transition={{ duration: 0.7 }}
         />
       </div>
+    </div>
+  );
+}
+
+function PracticeStat({
+  label,
+  value,
+  color,
+  suffix = "",
+}: {
+  label: string;
+  value: number;
+  color: string;
+  suffix?: string;
+}) {
+  return (
+    <div className="rounded-xl border border-white/8 bg-white/3 p-3 text-center">
+      <div className="font-mono text-2xl font-black" style={{ color }}>
+        <AnimatedCounter value={value} />
+        {suffix}
+      </div>
+      <div className="mt-0.5 text-[10px] text-muted-foreground">{label}</div>
     </div>
   );
 }

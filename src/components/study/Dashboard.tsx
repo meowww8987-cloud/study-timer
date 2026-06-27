@@ -1,15 +1,25 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { motion } from "framer-motion";
-import { BarChart3, BookOpen, Calendar, Clock, Layers } from "lucide-react";
-import { api, type ChapterDetail, fmtDurationShort } from "@/lib/api";
+import { motion, AnimatePresence } from "framer-motion";
+import {
+  BarChart3,
+  BookOpen,
+  Calendar,
+  ChevronRight,
+  Clock,
+  HelpCircle,
+  Layers,
+  PanelRight,
+  X,
+} from "lucide-react";
+import { api, fmtDurationShort, type ChapterDetail } from "@/lib/api";
 import { useStore } from "@/lib/store";
 import TopBar from "./TopBar";
 import LectureTracker from "./LectureTracker";
 import DppTracker from "./DppTracker";
 import RevisionTracker from "./RevisionTracker";
-import TestPanel from "./TestPanel";
+import PracticeTracker from "./PracticeTracker";
 
 export default function Dashboard() {
   const subject = useStore((s) => s.selectedSubject);
@@ -17,6 +27,7 @@ export default function Dashboard() {
   const setScreen = useStore((s) => s.setScreen);
   const chapterRev = useStore((s) => s.chapterRev);
   const bumpStats = useStore((s) => s.bumpStats);
+  const [drawerOpen, setDrawerOpen] = useState(false);
 
   const [detail, setDetail] = useState<ChapterDetail | null>(null);
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
@@ -72,74 +83,47 @@ export default function Dashboard() {
         ]}
       />
 
-      <main className="mx-auto w-full max-w-7xl flex-1 space-y-5 px-4 py-6">
-        {/* chapter header */}
-        <motion.div
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
-        >
-          <div>
+      {/* chapter header */}
+      <div className="sticky top-14 z-20 border-b border-white/5 bg-background/70 backdrop-blur-xl">
+        <div className="mx-auto flex w-full max-w-7xl items-center gap-3 px-4 py-3">
+          <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-widest" style={{ color }}>
               <Layers className="h-3.5 w-3.5" /> {subject.name} · Chapter {chapter.order + 1}
             </div>
-            <h1 className="mt-1 text-2xl font-black sm:text-3xl">{chapter.name}</h1>
+            <h1 className="mt-0.5 truncate text-xl font-black sm:text-2xl">{chapter.name}</h1>
           </div>
-          <div className="flex items-center gap-2">
-            <div className="flex items-center gap-2 text-xs text-muted-foreground">
-              <Calendar className="h-3.5 w-3.5" />
-              {new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}
-            </div>
-            <button
-              onClick={() => setScreen("analytics")}
-              className="flex items-center gap-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs font-bold text-emerald-300 transition-colors hover:bg-emerald-500/20"
-            >
-              <BarChart3 className="h-3.5 w-3.5" /> Full Analytics
-            </button>
+          <div className="hidden items-center gap-2 text-xs text-muted-foreground sm:flex">
+            <Calendar className="h-3.5 w-3.5" />
+            {new Date().toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}
           </div>
-        </motion.div>
+          <button
+            onClick={() => setScreen("analytics")}
+            className="flex items-center gap-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs font-bold text-emerald-300 transition-colors hover:bg-emerald-500/20"
+          >
+            <BarChart3 className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Analytics</span>
+          </button>
+          <button
+            onClick={() => setDrawerOpen(true)}
+            className="flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-bold text-muted-foreground transition-colors hover:bg-white/10 hover:text-white"
+          >
+            <PanelRight className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Status</span>
+          </button>
+        </div>
+      </div>
 
+      <main className="mx-auto w-full max-w-7xl flex-1 space-y-5 px-4 py-6">
         {/* hint banner */}
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-white/8 bg-white/3 px-4 py-2.5 text-xs text-muted-foreground"
-        >
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-white/8 bg-white/3 px-4 py-2.5 text-xs text-muted-foreground">
           <span className="flex items-center gap-1.5">
             <Clock className="h-3.5 w-3.5 text-emerald-400" />
             Press <kbd className="rounded bg-white/10 px-1 font-mono text-[10px] text-white">Ctrl+Space</kbd> to toggle study ⇄ waste
           </span>
           <span className="hidden sm:inline text-muted-foreground/40">·</span>
-          <span>Use <span className="font-semibold text-emerald-300">Start</span> on a lecture/DPP/test/revision — the floating timer keeps running even if you leave this page.</span>
-        </motion.div>
-
-        {/* top row: revision + summary + mini guide */}
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
-          {!detailLoading && detail ? (
-            <RevisionTracker chapter={detail} color={color} refetch={refetch} />
-          ) : (
-            <SkeletonCard />
-          )}
-          {detailLoading ? (
-            <SkeletonCard />
-          ) : (
-            <ChapterSummary
-              color={color}
-              lecDone={lecDone}
-              lecTotal={lecTotal}
-              dppDone={dppDone}
-              dppTotal={dppTotal}
-              revCount={revCount}
-              testCount={testCount}
-              todayStudy={detail?.todayStudy ?? chapter.todayStudy}
-              todayWaste={detail?.todayWaste ?? chapter.todayWaste}
-            />
-          )}
-          <GuideCard />
+          <span>Use <span className="font-semibold text-emerald-300">Start</span> on any item — the floating timer keeps running even if you leave this page.</span>
         </div>
 
-        {/* trackers row */}
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
+        {/* trackers: Lec → DPP → Revision → Practice */}
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
           {!detailLoading && detail ? (
             <LectureTracker chapter={detail} color={color} refetch={refetch} />
           ) : (
@@ -151,7 +135,12 @@ export default function Dashboard() {
             <SkeletonCard />
           )}
           {!detailLoading && detail ? (
-            <TestPanel chapter={detail} subjectName={subject.name} color={color} refetch={refetch} />
+            <RevisionTracker chapter={detail} color={color} refetch={refetch} />
+          ) : (
+            <SkeletonCard />
+          )}
+          {detail ? (
+            <PracticeTracker chapter={detail} color={color} />
           ) : (
             <SkeletonCard />
           )}
@@ -164,9 +153,62 @@ export default function Dashboard() {
             <BookOpen className="h-3.5 w-3.5 text-emerald-400" />
             StudyForge — every minute counts.
           </div>
-          <div>Track · Lectures · DPPs · Revisions · Tests</div>
+          <div>Track · Lectures · DPPs · Revisions · Practice · Tests</div>
         </div>
       </footer>
+
+      {/* Side drawer: Chapter Status (priority) + How to use */}
+      <AnimatePresence>
+        {drawerOpen && (
+          <>
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setDrawerOpen(false)}
+              className="fixed inset-0 z-40 bg-black/50 backdrop-blur-sm"
+            />
+            <motion.div
+              initial={{ x: "100%" }}
+              animate={{ x: 0 }}
+              exit={{ x: "100%" }}
+              transition={{ type: "spring", stiffness: 300, damping: 30 }}
+              className="fixed right-0 top-0 z-50 flex h-full w-full max-w-sm flex-col border-l border-white/10 bg-card/95 backdrop-blur-2xl"
+            >
+              <div className="flex items-center justify-between border-b border-white/8 px-5 py-4">
+                <div className="flex items-center gap-2">
+                  <PanelRight className="h-4 w-4" style={{ color }} />
+                  <span className="text-sm font-bold uppercase tracking-wider">Chapter Info</span>
+                </div>
+                <button
+                  onClick={() => setDrawerOpen(false)}
+                  className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 text-muted-foreground transition-colors hover:bg-white/5 hover:text-white"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="flex-1 space-y-5 overflow-y-auto px-5 py-5">
+                {/* Chapter Status — priority */}
+                <ChapterSummary
+                  color={color}
+                  lecDone={lecDone}
+                  lecTotal={lecTotal}
+                  dppDone={dppDone}
+                  dppTotal={dppTotal}
+                  revCount={revCount}
+                  testCount={testCount}
+                  todayStudy={detail?.todayStudy ?? chapter.todayStudy}
+                  todayWaste={detail?.todayWaste ?? chapter.todayWaste}
+                />
+
+                {/* How to use */}
+                <GuideCard />
+              </div>
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
@@ -176,11 +218,12 @@ function GuideCard() {
     { n: "1", t: "Start", d: "Hit Start on the lecture/DPP/test/revision you're working on." },
     { n: "2", t: "Toggle", d: "Ctrl+Space (or the floating button) flips between study & waste." },
     { n: "3", t: "Done", d: "Done marks it complete & saves time. Stop just saves the time." },
+    { n: "4", t: "Practice", d: "Start Practice for timed question drills with sound warnings." },
   ];
   return (
-    <div className="glass-strong rounded-2xl p-5">
+    <div className="glass rounded-2xl p-5">
       <div className="mb-3 flex items-center gap-2">
-        <Clock className="h-4 w-4 text-emerald-400" />
+        <HelpCircle className="h-4 w-4 text-cyan-400" />
         <h3 className="text-sm font-bold uppercase tracking-wider">How it works</h3>
       </div>
       <div className="space-y-3">
@@ -226,7 +269,7 @@ function ChapterSummary({
   const overall = Math.round((lecPct + dppPct) / 2);
 
   return (
-    <div className="glass-strong relative flex flex-col overflow-hidden rounded-2xl p-5">
+    <div className="glass relative overflow-hidden rounded-2xl p-5">
       <div className="absolute -right-8 -top-8 h-28 w-28 rounded-full blur-3xl" style={{ backgroundColor: color, opacity: 0.16 }} />
       <div className="mb-4 flex items-center justify-between">
         <h3 className="text-sm font-bold uppercase tracking-wider text-muted-foreground">Chapter Status</h3>

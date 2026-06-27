@@ -141,7 +141,71 @@ export const api = {
   getStats: () => jfetch<Stats>("/api/stats"),
   getAnalytics: (range: "week" | "month" | "all" = "week") =>
     jfetch<AnalyticsData>(`/api/analytics?range=${range}`),
+
+  // subject CRUD
+  addSubject: (data: { exam: string; name: string; color: string; icon: string }) =>
+    jfetch<{ subject: any }>("/api/subjects", { method: "POST", body: JSON.stringify(data) }),
+  updateSubject: (id: string, data: { name?: string; color?: string; icon?: string }) =>
+    jfetch(`/api/subjects?id=${id}`, { method: "PATCH", body: JSON.stringify(data) }),
+  deleteSubject: (id: string) => jfetch(`/api/subjects?id=${id}`, { method: "DELETE" }),
+
+  // chapter CRUD
+  addChapter: (data: { subjectId: string; name: string }) =>
+    jfetch<{ chapter: any }>("/api/chapters", { method: "POST", body: JSON.stringify(data) }),
+  updateChapter: (id: string, name: string) =>
+    jfetch(`/api/chapters?id=${id}`, { method: "PATCH", body: JSON.stringify({ name }) }),
+  deleteChapter: (id: string) => jfetch(`/api/chapters?id=${id}`, { method: "DELETE" }),
+
+  // practice
+  createPractice: (data: {
+    type: string;
+    subjectId?: string;
+    subjectName?: string;
+    chapterIds: string[];
+    chapterNames: string[];
+    totalQuestions: number;
+    perQuestionTime: number;
+    extraTime: number;
+  }) => jfetch<{ practice: PracticeSession }>("/api/practice", { method: "POST", body: JSON.stringify(data) }),
+  getActivePractice: () => jfetch<{ practice: PracticeSession | null }>("/api/practice/active"),
+  getPractice: (id: string) => jfetch<{ practice: PracticeSession }>(`/api/practice/${id}`),
+  getPracticeHistory: () => jfetch<{ sessions: PracticeSession[] }>("/api/practice"),
+  markPracticeQuestion: (
+    id: string,
+    data: { questionId: string; status: string; timeTaken: number; extraAdded: number }
+  ) => jfetch(`/api/practice/${id}`, { method: "PATCH", body: JSON.stringify({ action: "mark_question", ...data }) }),
+  completePractice: (id: string) =>
+    jfetch(`/api/practice/${id}`, { method: "PATCH", body: JSON.stringify({ action: "complete" }) }),
+  abandonPractice: (id: string) =>
+    jfetch(`/api/practice/${id}`, { method: "PATCH", body: JSON.stringify({ action: "abandon" }) }),
 };
+
+export interface PracticeQuestion {
+  id: string;
+  practiceId: string;
+  order: number;
+  status: string; // pending | done | skipped
+  timeTaken: number;
+  extraAdded: number;
+}
+
+export interface PracticeSession {
+  id: string;
+  type: string;
+  subjectId: string | null;
+  subjectName: string | null;
+  chapterIds: string;
+  chapterNames: string;
+  totalQuestions: number;
+  totalDuration: number;
+  perQuestionTime: number;
+  extraTime: number;
+  status: string;
+  startedAt: string;
+  endedAt: string | null;
+  date: string;
+  questions: PracticeQuestion[];
+}
 
 export interface AnalyticsData {
   profile: Profile | null;
@@ -179,6 +243,26 @@ export interface AnalyticsData {
   sessionCount: number;
   testCounts: { chapter: number; subject: number; full_syllabus: number };
   tests: any[];
+  practiceHistory: {
+    id: string;
+    type: string;
+    subjectName: string | null;
+    chapterNames: string;
+    totalQuestions: number;
+    done: number;
+    skipped: number;
+    accuracy: number;
+    totalTime: number;
+    perQuestionTime: number;
+    startedAt: string;
+  }[];
+  practiceTotals: {
+    sessions: number;
+    questions: number;
+    done: number;
+    skipped: number;
+    totalTime: number;
+  };
 }
 
 export function fmtHMS(totalSeconds: number): string {

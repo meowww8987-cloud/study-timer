@@ -151,6 +151,39 @@ export async function GET(req: NextRequest) {
     full_syllabus: tests.filter((t) => t.type === "full_syllabus").length,
   };
 
+  // practice sessions
+  const practices = await db.practice.findMany({
+    where: { status: "completed" },
+    orderBy: { startedAt: "desc" },
+    include: { questions: { orderBy: { order: "asc" } } },
+    take: 50,
+  });
+  const practiceHistory = practices.map((p) => {
+    const done = p.questions.filter((q) => q.status === "done").length;
+    const skipped = p.questions.filter((q) => q.status === "skipped").length;
+    const totalTime = p.questions.reduce((a, q) => a + q.timeTaken, 0);
+    return {
+      id: p.id,
+      type: p.type,
+      subjectName: p.subjectName,
+      chapterNames: p.chapterNames,
+      totalQuestions: p.totalQuestions,
+      done,
+      skipped,
+      accuracy: p.totalQuestions ? Math.round((done / p.totalQuestions) * 100) : 0,
+      totalTime,
+      perQuestionTime: p.perQuestionTime,
+      startedAt: p.startedAt,
+    };
+  });
+  const practiceTotals = {
+    sessions: practices.length,
+    questions: practices.reduce((a, p) => a + p.totalQuestions, 0),
+    done: practices.reduce((a, p) => a + p.questions.filter((q) => q.status === "done").length, 0),
+    skipped: practices.reduce((a, p) => a + p.questions.filter((q) => q.status === "skipped").length, 0),
+    totalTime: practices.reduce((a, p) => a + p.questions.reduce((x, q) => x + q.timeTaken, 0), 0),
+  };
+
   return NextResponse.json({
     profile,
     range,
@@ -165,5 +198,7 @@ export async function GET(req: NextRequest) {
     sessionCount: allSessions.length,
     testCounts,
     tests: tests.slice(0, 50),
+    practiceHistory,
+    practiceTotals,
   });
 }

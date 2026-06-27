@@ -51,3 +51,32 @@ Stage Summary:
 - The session timer survives navigation: the global tick runs at the app root and the FloatingTimer popup stays visible and keeps counting on every screen until the user Stops or Dones.
 - One-time 3D hourglass countdown overlay on each load, dismissible by clicking outside.
 - Dedicated Analytics page (reachable from TopBar + Dashboard) with day/week/month ranges, chapter-wise & subject status tables, daily/weekly charts, and test history.
+
+---
+Task ID: 3
+Agent: main (Z.ai Code)
+Task: Major upgrades — (1) reorganize dashboard (Lec→DPP→Revision→Practice order; move Chapter Status + How-to-use into a collapsible side drawer, with Status having priority); (2) full CRUD for subjects (add/edit/delete with color+icon picker) and chapters (add/rename/delete with auto-seeded lectures+DPPs+revision); (3) new Practice feature — interactive config popup (questions, type: single/combined/subject/full-syllabus, per-question time, extra time), immersive 3D practice page with per-question countdown ring, keyboard shortcuts (Space=done, →=skip, ←=previous, ↑=extra time), fullscreen mode, Web Audio warning sounds (question timeout, practice timeout, done, skip, extra-time, complete), auto-skip on timeout, completion modal with stats; (4) practice analytics in the Analytics page.
+
+Work Log:
+- Added Practice + PracticeQuestion models to Prisma schema, pushed to DB, regenerated client.
+- Added `complete_lecture`, `complete_dpp`, `rename_lecture`, `rename_dpp` actions to `/api/track`.
+- Extended `/api/subjects` with POST (add), PATCH (edit), DELETE. Extended `/api/chapters` with POST (add + auto-seed 4 lectures, 3 DPPs, 1 revision), PATCH (rename), DELETE.
+- Built practice API: `/api/practice` (POST create, GET history), `/api/practice/active` (GET active session), `/api/practice/[id]` (GET, PATCH mark_question/complete/abandon).
+- Extended `/api/analytics` with practiceHistory + practiceTotals (sessions, questions, done, skipped, totalTime).
+- Built `src/lib/sound.ts` — Web Audio API sound generator (no files): soundDone, soundSkip, soundQuestionWarning (5s beep), soundQuestionTimeout (triple beep), soundPracticeWarning (30s rising alarm), soundComplete (triumphant chime), soundExtraTime. unlockAudio() called on user gesture.
+- Reworked Dashboard: tracker order now Lectures → DPPs → Revisions → Practice (2×2 grid). Chapter Status + How-to-use moved into a right-side slide-in drawer (toggled by "Status" button), with Chapter Status shown first (priority). Added "How it works" guide with 4 steps including Practice.
+- Built PracticeTracker card — shows a "Start Practice" button that opens the config dialog; includes a recent-history popover.
+- Built PracticeConfigDialog — type selection (Single Chapter / Combined 2-3 / Full Subject / Full Syllabus), chapter multi-select, numeric steppers for questions / sec-per-question / extra-sec, total time summary, keyboard shortcut legend, launches PracticeScreen.
+- Built PracticeScreen — immersive 3D page: big question number with 3D flip transition, SVG countdown ring per question (turns red at ≤5s), total practice timer (turns red at ≤30s), accuracy display, progress strip (emerald=done, rose=skipped, violet=current), 4 action buttons (Done/Skip/Previous/+ExtraTime) with keyboard shortcut labels, fullscreen toggle, quit/abandon. Keyboard: Space=done+next, →=skip+next, ←=previous, ↑=add extra time. Auto-skips on question timeout, auto-completes on practice timeout. Completion modal with solved/skipped/accuracy stats + links to Analytics or Dashboard.
+- Added practice CRUD to store (practiceRev, bumpPractice) and "practice" screen to page.tsx state machine.
+- Added Subject CRUD UI: "Add Subject" button → dialog with name input, color picker (6 colors), icon picker (4 icons). Edit (pencil) and delete (trash) buttons appear on hover over subject cards. Delete confirms with warning about cascading deletion.
+- Added Chapter CRUD UI: "Add Chapter" button → dialog with name input. New chapters auto-seeded with 4 lectures + 3 DPPs + revision counter. Rename (pencil) and delete (trash) on hover.
+- Added Practice Analytics section to AnalyticsScreen: 4 stat tiles (Sessions, Questions, Solved, Avg Accuracy) + scrollable history list (subject, questions, done/skip, accuracy, total time).
+- Fixed React 19 lint rules: converted warnedQuestion/warnedPractice to refs (don't need re-render), deferred timeout-triggered handleAction/finishPractice via queueMicrotask to avoid synchronous setState in effects.
+- Verified end-to-end with Agent Browser: onboarding → dismiss hourglass → Physics → chapter → dashboard shows Lec/DPP/Rev/Practice order + Status button → open Status drawer (Chapter Status + How to use) → Start Practice → config (3Q, 10s, 15s extra) → Launch → Practice screen with countdown ring ticking → Space to mark done → auto-advance → completion → Analytics page shows Practice Analytics (1 session, 3Q, 33% accuracy). Subject CRUD: Add Subject "Test Subject" → appears in grid. Chapter CRUD: Add Chapter "Test Chapter" → appears with auto-seeded 4 lec + 3 DPP. No console errors, lint clean.
+
+Stage Summary:
+- Dashboard reorganized: Lec→DPP→Revision→Practice order; Chapter Status + How-to-use in collapsible right drawer (Status has priority).
+- Full CRUD: subjects (add/edit/delete with color+icon) and chapters (add/rename/delete with auto-seeded content).
+- Practice feature: config popup → immersive 3D practice page with per-question countdown, keyboard shortcuts (Space/←/→/↑), fullscreen, Web Audio warning sounds, auto-skip/complete, completion stats.
+- Practice analytics integrated into the dedicated Analytics page.

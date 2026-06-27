@@ -95,5 +95,21 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: true });
   }
 
+  if (action === "rename_lecture") {
+    const updated = await db.lecture.update({
+      where: { id: body.id },
+      data: { title: String(body.title || "Lecture") },
+    });
+    return NextResponse.json({ lecture: updated });
+  }
+
+  if (action === "rename_dpp") {
+    const updated = await db.dpp.update({
+      where: { id: body.id },
+      data: { title: String(body.title || "DPP") },
+    });
+    return NextResponse.json({ dpp: updated });
+  }
+
   return NextResponse.json({ error: "unknown action" }, { status: 400 });
 }

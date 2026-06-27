@@ -3,7 +3,7 @@
 import { create } from "zustand";
 import type { Profile, SubjectMeta, ChapterMeta } from "./api";
 
-export type Screen = "loading" | "onboarding" | "subjects" | "chapters" | "dashboard" | "analytics";
+export type Screen = "loading" | "onboarding" | "subjects" | "chapters" | "dashboard" | "analytics" | "practice";
 export type TimerMode = "study" | "waste";
 export type ItemKind = "lecture" | "dpp" | "test" | "revision";
 
@@ -37,6 +37,7 @@ interface StoreState {
   subjectRev: number;
   chapterRev: number;
   statsRev: number;
+  practiceRev: number;
   hourglassDismissed: boolean;
 
   study: StudyState;
@@ -48,6 +49,7 @@ interface StoreState {
   bumpSubjects: () => void;
   bumpChapters: () => void;
   bumpStats: () => void;
+  bumpPractice: () => void;
   dismissHourglass: () => void;
 
   // session controls (pure state; async save handled by SessionProvider)
@@ -75,6 +77,7 @@ export const useStore = create<StoreState>((set, get) => ({
   subjectRev: 0,
   chapterRev: 0,
   statsRev: 0,
+  practiceRev: 0,
   hourglassDismissed: false,
   study: { ...emptyStudy },
 
@@ -85,6 +88,7 @@ export const useStore = create<StoreState>((set, get) => ({
   bumpSubjects: () => set((st) => ({ subjectRev: st.subjectRev + 1 })),
   bumpChapters: () => set((st) => ({ chapterRev: st.chapterRev + 1 })),
   bumpStats: () => set((st) => ({ statsRev: st.statsRev + 1 })),
+  bumpPractice: () => set((st) => ({ practiceRev: st.practiceRev + 1 })),
   dismissHourglass: () => set({ hourglassDismissed: true }),
 
   beginItem: (item) =>

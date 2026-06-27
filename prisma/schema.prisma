@@ -101,3 +101,34 @@ model StudySession {
   wastedTime Int      @default(0) // wasted seconds
   date       String   // YYYY-MM-DD for quick daily grouping
 }
+
+/// A timed practice session (separate from tests)
+model Practice {
+  id             String   @id @default(cuid())
+  type           String   // chapter | subject | full_syllabus | combined
+  subjectId      String?
+  subjectName    String?
+  chapterIds     String   // comma separated chapter ids
+  chapterNames   String   // comma separated chapter names
+  totalQuestions Int
+  totalDuration  Int      // total seconds budget
+  perQuestionTime Int     // seconds per question
+  extraTime      Int      // seconds added per "Up" press
+  status         String   @default("active") // active | completed | abandoned
+  startedAt      DateTime @default(now())
+  endedAt        DateTime?
+  date           String   // YYYY-MM-DD
+  questions      PracticeQuestion[]
+}
+
+/// A single question slot inside a practice session
+model PracticeQuestion {
+  id          String   @id @default(cuid())
+  practiceId  String
+  order       Int
+  status      String   @default("pending") // pending | done | skipped
+  timeTaken   Int      @default(0) // seconds actually spent
+  extraAdded  Int      @default(0) // extra seconds user added
+  practice    Practice @relation(fields: [practiceId], references: [id], onDelete: Cascade)
+}
+
