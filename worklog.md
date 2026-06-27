@@ -299,3 +299,22 @@ Stage Summary:
 - "Next Exam" target = custom exam (class test/weekly test) with its own date, not tied to profile exam.
 - Countdown widget is part of the targets panel (below items), not a standalone section.
 - User can set/change the exam date from within the panel.
+
+---
+Task ID: 8
+Agent: main (Z.ai Code)
+Task: Fix target widget glitches — (1) only one target was adding; (2) pull option pulled ALL items with no selection; (3) next exam date picker was annoying (ddmmyy input), needs day/month/year dropdowns + remember last used date.
+
+Work Log:
+- Fixed multi-target bug: replaced `myTarget = targets.find(...)` (only first match) with `allItems = targets.flatMap(...)` that flattens ALL items from ALL targets of the current type. Items are now aggregated across multiple target groups, so adding multiple targets all show. `findTargetForItem` helper finds the correct targetId for each item's toggle/remove operations.
+- Redesigned PullFromSection: replaced "Pull all" button with a collapsible selectable list. Features: expand/collapse toggle, "Select all" / "Clear" buttons, individual item checkboxes with source-type labels (WEEKLY/EXAM), live "X selected" counter, "Pull N selected" button (disabled when 0 selected). Users now choose exactly which items to pull.
+- Redesigned NextExamCountdown date picker: replaced single `<input type="date">` with three separate dropdowns: Day (1-31, auto-adjusts to month), Month (Jan-Dec), Year (current year + 2). The day count dynamically adjusts based on selected month/year (e.g. Feb 2026 = 28 days, Feb 2028 = 29 days for leap year).
+- Added localStorage persistence: last-used exam date is saved to `studyforge_last_exam_date`. When opening the date picker again, it pre-fills with the last-used date (so user usually only changes the day). Loaded AFTER mount via useEffect+queueMicrotask to avoid hydration mismatch.
+- Fixed hydration mismatch: removed localStorage access during render, moved to post-mount effect.
+- Verified: multiple targets all show (0/7 done after adding several), selective pull works (pulled 1 item), date picker shows day/month/year dropdowns with remembered date (4 Jul), February shows 28/29 days correctly, countdown appears after setting date (6 days, 12h:35m:24s). Lint clean, no runtime errors.
+
+Stage Summary:
+- Multiple targets per type all show (bug fixed).
+- Pull section now has selectable checkboxes — pull only what you choose.
+- Next exam date picker uses day/month/year dropdowns + remembers last used date.
+- Day count auto-adjusts per month/year (including leap years).

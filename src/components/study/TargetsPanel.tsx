@@ -6,6 +6,7 @@ import {
   AlarmClock,
   CalendarDays,
   Check,
+  ChevronDown,
   ChevronRight,
   Clock,
   Flag,
@@ -92,24 +93,34 @@ export default function TargetsPanel({ subject }: { subject: { id: string; name:
     return () => { active = false; };
   }, [subject.id, profile]);
 
-  const myTarget = targets.find((t) => t.items.some((it) => it.subjectId === subject.id)) || targets[0];
-  const items = myTarget?.items.filter((it) => it.subjectId === subject.id) || [];
+  // flatten ALL items from ALL targets of the current type+subject (not just first target)
+  const allItems = targets.flatMap((t) => t.items.map((it) => ({ ...it, targetId: t.id })));
+  const items = allItems.filter((it) => it.subjectId === subject.id);
   const doneCount = items.filter((i) => i.completed).length;
   const totalExpected = items.reduce((a, i) => a + i.expectedTime, 0);
   const progress = items.length > 0 ? Math.round((doneCount / items.length) * 100) : 0;
+  // for the countdown widget, use the first "next" target (has the date)
+  const nextTargetWithDate = targets.find((t) => t.targetDate);
+
+  function findTargetForItem(itemId: string): string | null {
+    const found = allItems.find((it) => it.id === itemId);
+    return found?.targetId || null;
+  }
 
   async function toggleItem(itemId: string) {
-    if (!myTarget) return;
+    const targetId = findTargetForItem(itemId);
+    if (!targetId) return;
     try {
-      await api.toggleTargetItem(myTarget.id, itemId);
+      await api.toggleTargetItem(targetId, itemId);
       bumpTargets();
     } catch { toast.error("Could not update"); }
   }
 
   async function removeItem(itemId: string) {
-    if (!myTarget) return;
+    const targetId = findTargetForItem(itemId);
+    if (!targetId) return;
     try {
-      await api.removeTargetItem(myTarget.id, itemId);
+      await api.removeTargetItem(targetId, itemId);
       bumpTargets();
     } catch { toast.error("Could not remove"); }
   }
@@ -208,7 +219,7 @@ export default function TargetsPanel({ subject }: { subject: { id: string; name:
 
       {/* Next Exam countdown widget — only for "next" tab, shown below items */}
       {activeType === "next" && (
-        <NextExamCountdown target={myTarget} subject={subject} onSaved={() => bumpTargets()} />
+        <NextExamCountdown target={nextTargetWithDate} subject={subject} onSaved={() => bumpTargets()} />
       )}
 
       <SimpleAddDialog open={addOpen} onOpenChange={setAddOpen} targetType={activeType} subject={subject} chapters={chapters} allSubjects={allSubjects} onSaved={() => { bumpTargets(); setAddOpen(false); }} />
@@ -217,11 +228,48 @@ export default function TargetsPanel({ subject }: { subject: { id: string; name:
 }
 
 // ===== Next Exam Countdown — part of the targets panel =====
+const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+function getNextDate(lastUsed: string | null): { day: number; month: number; year: number } {
+  if (lastUsed) {
+    const d = new Date(lastUsed);
+    return { day: d.getDate(), month: d.getMonth(), year: d.getFullYear() };
+  }
+  // default: 7 days from now
+  const d = new Date();
+  d.setDate(d.getDate() + 7);
+  return { day: d.getDate(), month: d.getMonth(), year: d.getFullYear() };
+}
+
 function NextExamCountdown({ target, subject, onSaved }: { target: TargetData | undefined; subject: { exam: string }; onSaved: () => void }) {
-  const [examDate, setExamDate] = useState(target?.targetDate ? target.targetDate.slice(0, 10) : "");
+  // use a consistent initial date (no localStorage during render to avoid hydration mismatch)
+  const lastUsedKey = "studyforge_last_exam_date";
+  // default: 7 days from now (same on server + client since both use "now" roughly)
+  const defaultDate = new Date();
+  defaultDate.setDate(defaultDate.getDate() + 7);
+  const initial = target?.targetDate ? new Date(target.targetDate) : defaultDate;
+
+  const [selDay, setSelDay] = useState(initial.getDate());
+  const [selMonth, setSelMonth] = useState(initial.getMonth());
+  const [selYear, setSelYear] = useState(initial.getFullYear());
   const [t, setT] = useState({ days: 0, hours: 0, mins: 0, secs: 0 });
   const [forceEdit, setForceEdit] = useState(false);
   const editing = forceEdit || !target?.targetDate;
+
+  // load last-used date from localStorage AFTER mount (avoids hydration mismatch)
+  useEffect(() => {
+    if (!target?.targetDate) {
+      const saved = localStorage.getItem(lastUsedKey);
+      if (saved) {
+        const d = new Date(saved);
+        queueMicrotask(() => {
+          setSelDay(d.getDate());
+          setSelMonth(d.getMonth());
+          setSelYear(d.getFullYear());
+        });
+      }
+    }
+  }, [target?.targetDate, lastUsedKey]);
 
   useEffect(() => {
     if (!target?.targetDate) return;
@@ -243,19 +291,24 @@ function NextExamCountdown({ target, subject, onSaved }: { target: TargetData | 
     return () => clearInterval(id);
   }, [target?.targetDate]);
 
+  // days in the selected month/year
+  const daysInMonth = new Date(selYear, selMonth + 1, 0).getDate();
+  const validDay = Math.min(selDay, daysInMonth);
+
   async function saveDate() {
-    if (!examDate) return;
+    const dateStr = `${selYear}-${String(selMonth + 1).padStart(2, "0")}-${String(validDay).padStart(2, "0")}T00:00:00.000Z`;
     try {
+      // save to localStorage so it's remembered next time
+      if (typeof window !== "undefined") localStorage.setItem(lastUsedKey, dateStr);
       if (target) {
-        await api.updateTarget(target.id, { targetDate: new Date(examDate).toISOString() });
+        await api.updateTarget(target.id, { targetDate: dateStr });
       } else {
-        // create a new "next" target with just the date (no items yet)
         await api.createTarget({
           type: "next",
           exam: subject.exam,
           title: "Next Exam",
           expectedTime: 0,
-          targetDate: new Date(examDate).toISOString(),
+          targetDate: dateStr,
           items: [],
         });
       }
@@ -271,7 +324,6 @@ function NextExamCountdown({ target, subject, onSaved }: { target: TargetData | 
     if (!target) return;
     try {
       await api.updateTarget(target.id, { targetDate: null });
-      setExamDate("");
       setForceEdit(true);
       onSaved();
     } catch {
@@ -281,6 +333,8 @@ function NextExamCountdown({ target, subject, onSaved }: { target: TargetData | 
 
   const urgent = t.days <= 7 && target?.targetDate;
   const color = urgent ? "#fb7185" : "#a78bfa";
+  const currentYear = new Date().getFullYear();
+  const years = [currentYear, currentYear + 1, currentYear + 2];
 
   if (editing || !target?.targetDate) {
     return (
@@ -290,21 +344,47 @@ function NextExamCountdown({ target, subject, onSaved }: { target: TargetData | 
           <span className="text-[10px] font-bold uppercase tracking-wider text-violet-500">Set Exam Date</span>
         </div>
         <p className="mb-2 text-[10px] text-muted-foreground">When is this class test / weekly exam?</p>
-        <div className="flex gap-2">
-          <input
-            type="date"
-            value={examDate}
-            onChange={(e) => setExamDate(e.target.value)}
-            className="flex-1 rounded-lg border border-border bg-card px-3 py-2 text-sm outline-none focus:border-violet-500/60 [color-scheme:dark]"
-          />
+        <div className="flex gap-1.5">
+          {/* Day dropdown */}
+          <select
+            value={validDay}
+            onChange={(e) => setSelDay(Number(e.target.value))}
+            className="flex-1 rounded-lg border border-border bg-card px-2 py-2 text-sm font-bold outline-none focus:border-violet-500/60"
+          >
+            {Array.from({ length: daysInMonth }, (_, i) => i + 1).map((d) => (
+              <option key={d} value={d} className="bg-card">{d}</option>
+            ))}
+          </select>
+          {/* Month dropdown */}
+          <select
+            value={selMonth}
+            onChange={(e) => setSelMonth(Number(e.target.value))}
+            className="flex-1 rounded-lg border border-border bg-card px-2 py-2 text-sm font-bold outline-none focus:border-violet-500/60"
+          >
+            {MONTH_NAMES.map((m, i) => (
+              <option key={i} value={i} className="bg-card">{m}</option>
+            ))}
+          </select>
+          {/* Year dropdown */}
+          <select
+            value={selYear}
+            onChange={(e) => setSelYear(Number(e.target.value))}
+            className="w-20 rounded-lg border border-border bg-card px-2 py-2 text-sm font-bold outline-none focus:border-violet-500/60"
+          >
+            {years.map((y) => (
+              <option key={y} value={y} className="bg-card">{y}</option>
+            ))}
+          </select>
           <button
             onClick={saveDate}
-            disabled={!examDate}
-            className="rounded-lg bg-violet-500 px-3 py-2 text-xs font-bold text-white transition-transform hover:scale-105 disabled:opacity-50"
+            className="rounded-lg bg-violet-500 px-3 py-2 text-xs font-bold text-white transition-transform hover:scale-105"
           >
             Set
           </button>
         </div>
+        <p className="mt-1.5 text-[9px] text-muted-foreground">
+          Selected: {validDay} {MONTH_NAMES[selMonth]} {selYear}
+        </p>
       </div>
     );
   }
@@ -333,7 +413,7 @@ function NextExamCountdown({ target, subject, onSaved }: { target: TargetData | 
             <span style={{ color }}>{String(t.secs).padStart(2, "0")}s</span>
           </div>
           <div className="mt-1 text-[9px] text-muted-foreground">
-            {new Date(target.targetDate).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}
+            {new Date(target.targetDate).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric", year: "numeric" })}
           </div>
         </div>
       </div>
@@ -517,7 +597,9 @@ function SimpleAddDialog({
 // ===== Pull From Section — sync items from weekly/next-exam targets =====
 function PullFromSection({ targetType, subject, onSaved }: { targetType: TargetType; subject: { id: string; name: string; color: string; exam: string }; onSaved: () => void }) {
   const [sourceTargets, setSourceTargets] = useState<TargetData[]>([]);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
   const [pulled, setPulled] = useState(false);
+  const [expanded, setExpanded] = useState(false);
 
   // determine which types to pull from
   const sources = targetType === "today" ? ["week", "next"] : targetType === "week" ? ["next"] : [];
@@ -536,19 +618,36 @@ function PullFromSection({ targetType, subject, onSaved }: { targetType: TargetT
   }, [subject.exam]);
 
   const availableItems = sourceTargets
-    .flatMap((t) => t.items)
+    .flatMap((t) => t.items.map((it) => ({ ...it, sourceType: t.type })))
     .filter((it) => it.subjectId === subject.id && !it.completed);
 
-  async function pullAll() {
-    if (availableItems.length === 0) return;
+  function toggleSelect(id: string) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function selectAll() {
+    setSelected(new Set(availableItems.map((i) => i.id)));
+  }
+  function selectNone() {
+    setSelected(new Set());
+  }
+
+  async function pullSelected() {
+    const toPull = availableItems.filter((it) => selected.has(it.id));
+    if (toPull.length === 0) return;
     setPulled(true);
     try {
       await api.createTarget({
         type: targetType,
         exam: subject.exam,
         title: `${subject.name} ${targetType} (synced)`,
-        expectedTime: availableItems.reduce((a, i) => a + i.expectedTime, 0),
-        items: availableItems.map((it) => ({
+        expectedTime: toPull.reduce((a, i) => a + i.expectedTime, 0),
+        items: toPull.map((it) => ({
           kind: it.kind,
           itemId: it.itemId,
           chapterId: it.chapterId,
@@ -560,7 +659,9 @@ function PullFromSection({ targetType, subject, onSaved }: { targetType: TargetT
           expectedTime: it.expectedTime,
         })),
       });
-      toast.success(`Pulled ${availableItems.length} items from ${sources.join(" & ")} targets`);
+      toast.success(`Pulled ${toPull.length} item${toPull.length > 1 ? "s" : ""} from ${sources.join(" & ")} targets`);
+      setSelected(new Set());
+      setExpanded(false);
       onSaved();
     } catch {
       toast.error("Could not pull items");
@@ -571,23 +672,66 @@ function PullFromSection({ targetType, subject, onSaved }: { targetType: TargetT
 
   if (availableItems.length === 0) return null;
 
+  const sourceLabel: Record<string, string> = { week: "Weekly", next: "Exam", today: "Today" };
+
   return (
     <div className="rounded-xl border border-violet-500/30 bg-violet-500/5 p-3">
-      <div className="mb-2 flex items-center gap-1.5">
-        <RefreshCw className="h-3.5 w-3.5 text-violet-500" />
-        <span className="text-[10px] font-bold uppercase tracking-wider text-violet-500">Sync from {sources.join(" / ")} targets</span>
-      </div>
-      <p className="mb-2 text-[11px] text-muted-foreground">
-        {availableItems.length} incomplete item{availableItems.length > 1 ? "s" : ""} available to pull.
-      </p>
       <button
-        onClick={pullAll}
-        disabled={pulled}
-        className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-violet-500/15 px-3 py-2 text-xs font-bold text-violet-500 transition-colors hover:bg-violet-500/25 disabled:opacity-60"
+        onClick={() => setExpanded((v) => !v)}
+        className="flex w-full items-center justify-between"
       >
-        <RefreshCw className={`h-3 w-3 ${pulled ? "animate-spin" : ""}`} />
-        {pulled ? "Pulling..." : `Pull all ${availableItems.length} item${availableItems.length > 1 ? "s" : ""}`}
+        <div className="flex items-center gap-1.5">
+          <RefreshCw className="h-3.5 w-3.5 text-violet-500" />
+          <span className="text-[10px] font-bold uppercase tracking-wider text-violet-500">Sync from {sources.map((s) => sourceLabel[s]).join(" / ")}</span>
+        </div>
+        <div className="flex items-center gap-1.5">
+          <span className="text-[10px] text-muted-foreground">{availableItems.length} available</span>
+          <ChevronDown className={`h-3 w-3 text-muted-foreground transition-transform ${expanded ? "rotate-180" : ""}`} />
+        </div>
       </button>
+
+      {expanded && (
+        <div className="mt-2">
+          {/* select all / none */}
+          <div className="mb-1.5 flex items-center gap-2 text-[10px]">
+            <button onClick={selectAll} className="font-bold text-violet-500 hover:underline">Select all</button>
+            <span className="text-muted-foreground">·</span>
+            <button onClick={selectNone} className="font-bold text-muted-foreground hover:underline">Clear</button>
+            <span className="ml-auto font-mono text-muted-foreground">{selected.size} selected</span>
+          </div>
+
+          {/* item list with checkboxes */}
+          <div className="max-h-32 space-y-1 overflow-y-auto rounded-lg border border-border bg-card/30 p-1.5">
+            {availableItems.map((it) => {
+              const isSel = selected.has(it.id);
+              return (
+                <button
+                  key={it.id}
+                  onClick={() => toggleSelect(it.id)}
+                  className={`flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-[11px] transition-colors ${isSel ? "bg-violet-500/15" : "hover:bg-white/5"}`}
+                >
+                  <span className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border ${isSel ? "border-violet-500 bg-violet-500 text-white" : "border-border"}`}>
+                    {isSel && <Check className="h-2.5 w-2.5" strokeWidth={3} />}
+                  </span>
+                  <span className="truncate">{it.title}</span>
+                  <span className="ml-auto shrink-0 rounded px-1 text-[8px] font-bold uppercase" style={{ color: it.subjectColor || "#a78bfa" }}>
+                    {sourceLabel[it.sourceType] || it.sourceType}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <button
+            onClick={pullSelected}
+            disabled={pulled || selected.size === 0}
+            className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg bg-violet-500 px-3 py-2 text-xs font-bold text-white transition-transform hover:scale-[1.02] disabled:opacity-50"
+          >
+            <RefreshCw className={`h-3 w-3 ${pulled ? "animate-spin" : ""}`} />
+            {pulled ? "Pulling..." : `Pull ${selected.size} selected`}
+          </button>
+        </div>
+      )}
     </div>
   );
 }
