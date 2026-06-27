@@ -62,13 +62,15 @@ export default function PracticeScreen() {
   useEffect(() => { extraRef.current = extraAdded; }, [extraAdded]);
   useEffect(() => { finishedRef.current = finished; }, [finished]);
 
-  // load active practice
+  // load active practice — only on first mount, NOT when practiceRev changes
+  // (practiceRev bumps after completion; re-fetching would navigate away)
   useEffect(() => {
     let active = true;
     api
       .getActivePractice()
       .then(({ practice }) => {
         if (!active) return;
+        if (finishedRef.current) return; // don't navigate away if we just finished
         if (!practice) {
           setScreen("dashboard");
           return;
@@ -85,7 +87,7 @@ export default function PracticeScreen() {
       })
       .catch(console.error);
     return () => { active = false; };
-  }, [practiceRev, setScreen]);
+  }, []); // run once on mount only
 
   const persistQuestion = useCallback(
     async (idx: number, status: "done" | "skipped" | "marked", elapsed: number, extra: number) => {
@@ -109,6 +111,7 @@ export default function PracticeScreen() {
     async (wasTimeout = false) => {
       const p = practiceRef.current;
       if (!p || finishedRef.current) return;
+      finishedRef.current = true; // set immediately to prevent re-entry
       setFinished(true);
       setTimedOut(wasTimeout);
       try {
@@ -133,10 +136,11 @@ export default function PracticeScreen() {
           });
         } catch (e) { console.error("practice session log failed", e); }
         bumpStats();
-        bumpPractice();
+        // NOTE: do NOT bumpPractice here — it would trigger effects that navigate away.
+        // bumpPractice is called only when the user clicks a button to leave the screen.
       } catch (e) { console.error(e); }
     },
-    [bumpStats, bumpPractice]
+    [bumpStats]
   );
 
   const handleAction = useCallback(
@@ -215,12 +219,12 @@ export default function PracticeScreen() {
       warnedPracticeRef.current = true;
     }
     if (totalTimeLeft > 30) warnedPracticeRef.current = false;
-    if (qTimeLeft === 0) {
-      soundQuestionTimeout();
-      queueMicrotask(() => handleAction("skip"));
-    }
+    // practice timeout takes priority over question timeout
     if (totalTimeLeft === 0) {
       queueMicrotask(() => void finishPractice(true));
+    } else if (qTimeLeft === 0) {
+      soundQuestionTimeout();
+      queueMicrotask(() => handleAction("skip"));
     }
   }, [qTimeLeft, totalTimeLeft, practice, finished, handleAction, finishPractice]);
 
@@ -465,16 +469,16 @@ export default function PracticeScreen() {
 
               <div className="mt-6 flex flex-col gap-2">
                 <button
-                  onClick={() => { setActivePracticeId(practice.id); setScreen("practiceDetail"); }}
+                  onClick={() => { bumpPractice(); setActivePracticeId(practice.id); setScreen("practiceDetail"); }}
                   className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-500 px-4 py-3 text-sm font-bold text-emerald-950 transition-transform hover:scale-[1.02]"
                 >
                   View Detailed Analysis
                 </button>
                 <div className="flex gap-2">
-                  <button onClick={() => { setActivePracticeId(null); setScreen("analytics"); }} className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-white/15 px-4 py-3 text-sm font-bold text-white transition-colors hover:bg-white/10">
+                  <button onClick={() => { bumpPractice(); setActivePracticeId(null); setScreen("analytics"); }} className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-white/15 px-4 py-3 text-sm font-bold text-white transition-colors hover:bg-white/10">
                     Analytics
                   </button>
-                  <button onClick={() => { setActivePracticeId(null); setScreen("dashboard"); }} className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-white/15 px-4 py-3 text-sm font-bold text-white transition-colors hover:bg-white/10">
+                  <button onClick={() => { bumpPractice(); setActivePracticeId(null); setScreen("dashboard"); }} className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-white/15 px-4 py-3 text-sm font-bold text-white transition-colors hover:bg-white/10">
                     Dashboard
                   </button>
                 </div>

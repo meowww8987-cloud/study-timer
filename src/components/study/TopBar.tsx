@@ -1,8 +1,10 @@
 "use client";
 
-import { BarChart3, ChevronLeft, RotateCcw, Zap } from "lucide-react";
+import { BarChart3, ChevronLeft, Moon, RotateCcw, Sun, Wrench, Zap } from "lucide-react";
+import { useTheme } from "next-themes";
 import { useStore } from "@/lib/store";
 import { api } from "@/lib/api";
+import { useEffect, useState } from "react";
 
 export default function TopBar({
   crumbs,
@@ -16,7 +18,14 @@ export default function TopBar({
   const setScreen = useStore((s) => s.setScreen);
   const setSelectedSubject = useStore((s) => s.setSelectedSubject);
   const setSelectedChapter = useStore((s) => s.setSelectedChapter);
-  const dismissHourglass = useStore((s) => s.dismissHourglass);
+  const { theme, setTheme } = useTheme();
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    // use rAF to avoid synchronous setState in effect
+    const id = requestAnimationFrame(() => setMounted(true));
+    return () => cancelAnimationFrame(id);
+  }, []);
 
   async function startOver() {
     if (!confirm("Reset your profile and start over? Your study logs and tests will be kept.")) return;
@@ -27,17 +36,13 @@ export default function TopBar({
     setScreen("onboarding");
   }
 
-  function showAnalytics() {
-    setScreen("analytics");
-  }
-
   return (
-    <header className="sticky top-0 z-30 border-b border-white/5 bg-background/70 backdrop-blur-xl">
+    <header className="sticky top-0 z-30 border-b border-border bg-background/70 backdrop-blur-xl">
       <div className="mx-auto flex h-14 w-full max-w-7xl items-center gap-3 px-4">
         {onBack && (
           <button
             onClick={onBack}
-            className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/10 text-muted-foreground transition-colors hover:bg-white/5 hover:text-white"
+            className="flex h-9 w-9 items-center justify-center rounded-lg border border-border text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
             aria-label="Back"
           >
             <ChevronLeft className="h-5 w-5" />
@@ -58,7 +63,7 @@ export default function TopBar({
               <button
                 onClick={c.onClick}
                 disabled={!c.onClick}
-                className="truncate rounded px-1.5 py-0.5 text-muted-foreground transition-colors hover:text-white disabled:hover:text-muted-foreground"
+                className="truncate rounded px-1.5 py-0.5 text-muted-foreground transition-colors hover:text-foreground disabled:hover:text-muted-foreground"
               >
                 {c.label}
               </button>
@@ -66,22 +71,43 @@ export default function TopBar({
           ))}
         </nav>
 
-        {profile && (
+        {/* theme toggle */}
+        {mounted && (
           <button
-            onClick={showAnalytics}
-            className="flex h-9 items-center gap-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 text-xs font-bold text-emerald-300 transition-colors hover:bg-emerald-500/20"
+            onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+            className="flex h-9 w-9 items-center justify-center rounded-lg border border-border text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+            aria-label="Toggle theme"
+            title={theme === "dark" ? "Switch to light" : "Switch to dark"}
           >
-            <BarChart3 className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Analytics</span>
+            {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
           </button>
+        )}
+
+        {profile && (
+          <>
+            <button
+              onClick={() => setScreen("tools")}
+              className="flex h-9 items-center gap-1.5 rounded-lg border border-border px-3 text-xs font-bold text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+            >
+              <Wrench className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Tools</span>
+            </button>
+            <button
+              onClick={() => setScreen("analytics")}
+              className="flex h-9 items-center gap-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 text-xs font-bold text-emerald-500 transition-colors hover:bg-emerald-500/20"
+            >
+              <BarChart3 className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Analytics</span>
+            </button>
+          </>
         )}
 
         <button
           onClick={startOver}
-          className="flex h-9 items-center gap-1.5 rounded-lg border border-white/10 px-3 text-xs font-semibold text-muted-foreground transition-colors hover:bg-white/5 hover:text-white"
+          className="flex h-9 items-center gap-1.5 rounded-lg border border-border px-3 text-xs font-semibold text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
         >
           <RotateCcw className="h-3.5 w-3.5" />
-          <span className="hidden sm:inline">Start Over</span>
+          <span className="hidden sm:inline">Reset</span>
         </button>
       </div>
     </header>

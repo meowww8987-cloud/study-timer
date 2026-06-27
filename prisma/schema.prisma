@@ -140,6 +140,21 @@ model PracticeQuestion {
   practice    Practice @relation(fields: [practiceId], references: [id], onDelete: Cascade)
 }
 
+/// Smart revision scheduler entry (simplified SM-2 spaced repetition)
+model RevisionSchedule {
+  id           String   @id @default(cuid())
+  chapterId    String   @unique
+  subjectName  String?
+  subjectColor String?
+  chapterName  String
+  easeFactor   Float    @default(2.5) // SM-2 ease factor
+  interval     Int      @default(1)   // days until next review
+  repetitions  Int      @default(0)   // successful reviews count
+  lastReviewAt DateTime?
+  nextReviewAt DateTime @default(now())
+  createdAt    DateTime @default(now())
+}
+
 /// A user-defined target group (today / this week / next)
 model Target {
   id           String       @id @default(cuid())
@@ -147,6 +162,7 @@ model Target {
   exam         String
   title        String       @default("")
   expectedTime Int          @default(0) // seconds
+  targetDate   DateTime?    // for "next" type: the exam date to count down to
   createdAt    DateTime     @default(now())
   items        TargetItem[]
 }

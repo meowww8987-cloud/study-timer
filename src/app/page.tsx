@@ -16,6 +16,12 @@ import Dashboard from "@/components/study/Dashboard";
 import AnalyticsScreen from "@/components/study/AnalyticsScreen";
 import PracticeScreen from "@/components/study/PracticeScreen";
 import PracticeDetail from "@/components/study/PracticeDetail";
+import PomodoroTimer from "@/components/study/PomodoroTimer";
+import RevisionScheduler from "@/components/study/RevisionScheduler";
+import StreakTracker from "@/components/study/StreakTracker";
+import ToolsHub from "@/components/study/ToolsHub";
+import Leaderboard from "@/components/study/Leaderboard";
+import ExportPage from "@/components/study/ExportPage";
 
 export default function Home() {
   const screen = useStore((s) => s.screen);
@@ -94,6 +100,42 @@ export default function Home() {
         {screen === "practiceDetail" && (
           <motion.div key="practiceDetail" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
             <PracticeDetail />
+          </motion.div>
+        )}
+
+        {screen === "streak" && (
+          <motion.div key="streak" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+            <StreakTracker />
+          </motion.div>
+        )}
+
+        {screen === "revision" && (
+          <motion.div key="revision" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+            <RevisionScheduler />
+          </motion.div>
+        )}
+
+        {screen === "pomodoro" && (
+          <motion.div key="pomodoro" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+            <PomodoroTimer />
+          </motion.div>
+        )}
+
+        {screen === "tools" && (
+          <motion.div key="tools" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+            <ToolsHub />
+          </motion.div>
+        )}
+
+        {screen === "leaderboard" && (
+          <motion.div key="leaderboard" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+            <Leaderboard />
+          </motion.div>
+        )}
+
+        {screen === "export" && (
+          <motion.div key="export" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+            <ExportPage />
           </motion.div>
         )}
       </AnimatePresence>

@@ -3,7 +3,7 @@
 import { create } from "zustand";
 import type { Profile, SubjectMeta, ChapterMeta } from "./api";
 
-export type Screen = "loading" | "onboarding" | "subjects" | "chapters" | "dashboard" | "analytics" | "practice" | "practiceDetail";
+export type Screen = "loading" | "onboarding" | "subjects" | "chapters" | "dashboard" | "analytics" | "practice" | "practiceDetail" | "tools" | "streak" | "pomodoro" | "revision" | "leaderboard" | "export";
 export type TimerMode = "study" | "waste";
 export type ItemKind = "lecture" | "dpp" | "test" | "revision";
 

@@ -103,3 +103,21 @@ export function soundExtraTime() {
   playTone({ freq: 990, duration: 0.1, type: "sine", volume: 0.22 });
   playTone({ freq: 1320, duration: 0.1, type: "sine", volume: 0.22, startAt: 0.08 });
 }
+
+/** Ascending triad — focus mode begins (energizing ramp-up, G→B→D). */
+export function soundFocusStart() {
+  playSequence([
+    { freq: 392, duration: 0.14, type: "triangle", volume: 0.26 },
+    { freq: 523, duration: 0.14, type: "triangle", volume: 0.26, startAt: 0.12 },
+    { freq: 659, duration: 0.24, type: "triangle", volume: 0.28, startAt: 0.24 },
+  ]);
+}
+
+/** Descending triad — break begins (winding down, D→B→G). */
+export function soundBreakStart() {
+  playSequence([
+    { freq: 659, duration: 0.16, type: "sine", volume: 0.24 },
+    { freq: 523, duration: 0.16, type: "sine", volume: 0.24, startAt: 0.14 },
+    { freq: 392, duration: 0.28, type: "sine", volume: 0.22, startAt: 0.28 },
+  ]);
+}

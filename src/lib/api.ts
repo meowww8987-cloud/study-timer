@@ -65,8 +65,12 @@ export interface ChapterDetail {
 
 export interface StudySession {
   id: string;
+  subjectId?: string | null;
   subjectName: string | null;
+  chapterId?: string | null;
   chapterName: string | null;
+  itemKind?: string | null;
+  itemId?: string | null;
   startTime: string;
   endTime: string | null;
   duration: number;
@@ -145,6 +149,7 @@ export const api = {
   getStats: () => jfetch<Stats>("/api/stats"),
   getAnalytics: (range: "week" | "month" | "all" = "week") =>
     jfetch<AnalyticsData>(`/api/analytics?range=${range}`),
+  getStreak: () => jfetch<StreakData>("/api/streak"),
 
   // subject CRUD
   addSubject: (data: { exam: string; name: string; color: string; icon: string }) =>
@@ -202,7 +207,51 @@ export const api = {
     jfetch(`/api/targets?id=${targetId}`, { method: "PATCH", body: JSON.stringify({ action: "remove_item", itemId }) }),
   updateTarget: (id: string, data: { title?: string; expectedTime?: number }) =>
     jfetch(`/api/targets?id=${id}`, { method: "PATCH", body: JSON.stringify({ action: "update_title", ...data }) }),
+
+  // leaderboard
+  getLeaderboard: () => jfetch<LeaderboardData>("/api/leaderboard"),
+
+  // export / backup
+  exportJson: () => "/api/export",
+  exportCsv: () => "/api/export?format=csv",
+
+  // revision scheduler (simplified SM-2 spaced repetition)
+  getRevisionSchedule: () =>
+    jfetch<{ schedule: RevisionScheduleItem[] }>("/api/revision-scheduler"),
+  addRevisionSchedule: (data: {
+    chapterId: string;
+    chapterName: string;
+    subjectName?: string;
+    subjectColor?: string;
+  }) => jfetch<{ schedule: RevisionScheduleItem }>("/api/revision-scheduler", {
+    method: "POST",
+    body: JSON.stringify(data),
+  }),
+  reviewChapter: (chapterId: string, quality: number) =>
+    jfetch<{ schedule: RevisionScheduleItem }>("/api/revision-scheduler", {
+      method: "PATCH",
+      body: JSON.stringify({ chapterId, quality }),
+    }),
+  removeRevisionSchedule: (chapterId: string) =>
+    jfetch(`/api/revision-scheduler?chapterId=${encodeURIComponent(chapterId)}`, {
+      method: "DELETE",
+    }),
 };
+
+export interface RevisionScheduleItem {
+  id: string;
+  chapterId: string;
+  subjectName: string | null;
+  subjectColor: string | null;
+  chapterName: string;
+  easeFactor: number;
+  interval: number;
+  repetitions: number;
+  lastReviewAt: string | null;
+  nextReviewAt: string;
+  createdAt: string;
+  isDue: boolean;
+}
 
 export interface PracticeQuestion {
   id: string;
@@ -229,6 +278,20 @@ export interface PracticeSession {
   endedAt: string | null;
   date: string;
   questions: PracticeQuestion[];
+}
+
+export interface StreakDay {
+  date: string; // YYYY-MM-DD
+  studySeconds: number;
+  hasStudied: boolean;
+}
+
+export interface StreakData {
+  currentStreak: number;
+  longestStreak: number;
+  days: StreakDay[]; // last 30 days, oldest → newest
+  totalStudyDays: number;
+  totalSessions: number;
 }
 
 export interface AnalyticsData {
@@ -314,4 +377,78 @@ export function fmtDurationShort(totalSeconds: number): string {
   if (h > 0) return `${h}h ${m}m`;
   if (m > 0) return `${m}m`;
   return `${s}s`;
+}
+
+// --- Leaderboard data types ---
+export interface WeeklyRecord {
+  weekIndex: number; // 0 = oldest of the 8, 7 = current week
+  weekStart: string; // ISO date (Mon)
+  weekEnd: string;   // ISO date (Sun)
+  label: string;     // e.g. "Aug 4 – Aug 10"
+  studySeconds: number;
+  wasteSeconds: number;
+  testCount: number;
+  practiceQuestionCount: number;
+  sessionCount: number;
+  isCurrent: boolean;
+  isBest: boolean;
+}
+
+export interface PersonalBests {
+  longestSession: {
+    duration: number;
+    subjectName: string | null;
+    chapterName: string | null;
+    date: string | null;
+  };
+  bestDay: {
+    date: string;
+    studySeconds: number;
+  };
+  bestEfficiency: {
+    efficiency: number; // 0..100
+    studySeconds: number;
+    wasteSeconds: number;
+    date: string | null;
+  };
+  mostTestsInWeek: {
+    count: number;
+    weekStart: string;
+  };
+  mostPracticeInWeek: {
+    count: number;
+    weekStart: string;
+  };
+}
+
+export interface AchievementBadge {
+  id: string;
+  title: string;
+  description: string;
+  icon: string;       // emoji
+  color: string;      // hex
+  unlocked: boolean;
+  progress?: number;  // 0..100 if not unlocked
+  metric?: string;    // e.g. "7h / 10h"
+}
+
+export interface LeaderboardData {
+  weeklyRecords: WeeklyRecord[];
+  personalBests: PersonalBests;
+  badges: AchievementBadge[];
+  progressVsLastWeek: {
+    thisWeekSeconds: number;
+    lastWeekSeconds: number;
+    deltaSeconds: number;
+    deltaPercent: number; // signed
+    direction: "up" | "down" | "flat";
+  } | null;
+  totals: {
+    totalStudy: number;
+    totalWaste: number;
+    totalSessions: number;
+    totalTests: number;
+    totalPracticeQuestions: number;
+    streakDays: number;
+  };
 }

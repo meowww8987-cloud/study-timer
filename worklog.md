@@ -113,3 +113,143 @@ Stage Summary:
 - Waste mode is non-blocking — user can work while wasting time (corner badge + red border, no full-screen overlay).
 - Targets panel (today/week/next) with expected time, start-from-panel, and complete sync with the tracker.
 - Practice time counts as study time in analytics.
+
+---
+Task ID: 5-a
+Agent: sub-agent (Streak Tracker)
+Task: Build a Streak Tracker feature — GET /api/streak computing current & longest streaks + 30-day heatmap, StreakTracker.tsx page (fire emoji counter, stats, emerald heatmap, motivational copy, sticky footer), and getStreak/StreakData wiring in src/lib/api.ts.
+
+Work Log:
+- Created `src/app/api/streak/route.ts` (GET):
+  - Fetches all StudySession records, aggregates productive `duration` seconds per `date`.
+  - Current streak: walks consecutive days backwards from today. Today gets a "grace" — if today has no session yet but yesterday does, the streak from yesterday is still counted (so the counter doesn't reset to 0 just because the user hasn't studied yet today).
+  - Longest streak: iterates sorted unique study dates, tracking the longest run of consecutive calendar days (1-day gap detection via 86_400_000ms diff).
+  - Returns last 30 days as `{ date, studySeconds, hasStudied }[]` (oldest → newest), plus `totalStudyDays` (unique days with study > 0) and `totalSessions`.
+  - Uses local-time date formatting (YYYY-MM-DD) so streak boundaries match the user's day, not UTC.
+- Added `StreakDay` + `StreakData` interfaces to `src/lib/api.ts` and registered `getStreak: () => jfetch<StreakData>("/api/streak")` in the `api` object (placed alongside `getStats` / `getAnalytics`).
+- Built `src/components/study/StreakTracker.tsx`:
+  - TopBar with crumbs `[{ label: "Tools", onClick: () => setScreen("tools") }, { label: "Streak Tracker" }]` and `onBack` → tools screen.
+  - Hero card: large animated 🔥 emoji (framer-motion float + scale pulse with a fading amber pulse ring), big animated current-streak number via `AnimatedCounter`, "days" suffix, motivational title + sub whose color/tone escalates with streak length (0 → amber "fresh start", 3 → emerald "momentum", 14 → cyan "unstoppable", 60+ → violet "mythical").
+  - Three stat tiles (`glass-strong rounded-2xl p-5`): Longest Streak (amber Trophy), Total Study Days (emerald Calendar), Total Sessions (cyan Zap) — each with ambient color blur and staggered framer-motion entrance.
+  - 30-day heatmap: 7-column responsive grid of `h-8 sm:h-10` squares with rounded corners. Intensity tiers per spec: 0 = `bg-white/10`, low (<30 min) = `bg-emerald-500/30`, mid (<90 min) = `bg-emerald-500/60`, high (≥90 min) = `bg-emerald-500`. Today's square gets an amber ring. Each square shows day-of-month + hover tooltip with formatted duration. Includes a less→more legend and a footer row with "Studied X of last 30 days" + "Avg per active day".
+  - Tips card with 4 keep-your-streak hints (Ctrl+Space, grace rule, longest-streak challenge).
+  - Sticky footer (sticky bottom-0, glass) with brand label + "Back to Dashboard" emerald button.
+  - Fully responsive (mobile single-column, desktop expanded layout), all theme-aware via `bg-background` / `text-foreground` / `text-muted-foreground`. No indigo/blue — only emerald/teal/cyan/amber/violet accents.
+  - Refetches when `statsRev` bumps (so logging a session elsewhere refreshes the streak).
+- Wired the `streak` screen into `src/app/page.tsx`'s AnimatePresence state machine (imported StreakTracker, added motion.div block after practiceDetail). The `Screen` type already listed `"streak"` so no store change needed.
+- Lint: new/modified files (streak/route.ts, StreakTracker.tsx, lib/api.ts, app/page.tsx) pass ESLint with zero errors/warnings. The single remaining lint error (`TopBar.tsx` setState-in-effect) and tsc errors in PracticeDetail/PracticeScreen/etc. are all pre-existing from prior tasks and out of scope.
+- No test code or documentation files created.
+
+Stage Summary:
+- `GET /api/streak` returns `{ currentStreak, longestStreak, days: StreakDay[30], totalStudyDays, totalSessions }`.
+- `StreakTracker` page renders a floating fire emoji + animated counter, longest-streak / total-days / total-sessions stat tiles, a 30-day emerald-intensity heatmap with today highlighted, escalating motivational copy, tips card, and a sticky footer.
+- Reachable via the `streak` screen (set via store); crumbs point back to the `tools` screen.
+- Visually polished with framer-motion entrance/stagger, ambient glows, pulse ring on the fire, and a responsive mobile→desktop layout.
+
+---
+Task ID: 5-c
+Agent: sub-agent (Smart Revision Scheduler)
+Task: Build a Smart Revision Scheduler feature using a simplified SM-2 spaced repetition algorithm — suggest which chapters to revise and when, with a Due Now / Upcoming / Later UI, per-chapter quality rating, mastery progress ring, and a full CRUD API.
+
+Work Log:
+- Schema: added `RevisionSchedule` model (chapterId @unique, subjectName, subjectColor, chapterName, easeFactor default 2.5, interval default 1, repetitions default 0, lastReviewAt, nextReviewAt, createdAt) to `prisma/schema.prisma`. Ran `bun run db:push` (Prisma Client v6.19.2 regenerated, DB in sync).
+- API route `src/app/api/revision-scheduler/route.ts`:
+  - GET — fetches the local user's profile.exam, then resolves all subjectIds → chapterIds for that exam and returns only the RevisionSchedule rows whose chapterId belongs to the user's exam. Sorted by nextReviewAt ascending (most urgent first). Each row is enriched with an `isDue` boolean (nextReviewAt <= now).
+  - POST — upserts a schedule item for a chapter (creates with SM-2 defaults easeFactor=2.5, interval=1, repetitions=0, lastReviewAt=null, nextReviewAt=now → immediately due; if it already exists, refreshes chapterName/subjectName/subjectColor).
+  - PATCH — reviews a chapter: takes { chapterId, quality (0-5) } and applies the simplified SM-2 algorithm: quality<3 ⇒ reps=0, interval=1 (lapse); reps==0 ⇒ interval=1; reps==1 ⇒ interval=6; reps>1 ⇒ interval=round(interval*easeFactor); then increments reps when quality≥3. Ease factor update = max(1.3, easeFactor + (0.1 - (5-q)*(0.08 + (5-q)*0.02))). nextReviewAt = now + interval days. Sets lastReviewAt = now.
+  - DELETE — removes a schedule row by chapterId (via search param).
+- API client: added 4 methods to `api` in `src/lib/api.ts` — `getRevisionSchedule()`, `addRevisionSchedule({chapterId, chapterName, subjectName?, subjectColor?})`, `reviewChapter(chapterId, quality)`, `removeRevisionSchedule(chapterId)`. Exported a new `RevisionScheduleItem` TypeScript interface (with `isDue: boolean`).
+- Component `src/components/study/RevisionScheduler.tsx`:
+  - TopBar with crumbs `[{label:"Tools", onClick:() => setScreen("tools")}, {label:"Revision Scheduler"}]` + onBack to "tools".
+  - Header with emerald gradient title, subtitle, and "Add Chapter" button.
+  - 4 stat tiles: Due Now (rose, pulses when >0), Upcoming · 7d (amber), Mastered (violet), Avg Ease (emerald) — each with a glass-strong card, blurred accent blob, and animated entry.
+  - Mastery progress ring (SVG) showing % of chapters whose interval ≥ 21 days, with violet gradient stroke and drop-shadow glow. Springs into place on data load.
+  - Three sections: **Due Now** (nextReviewAt ≤ now, rose accent), **Upcoming** (due within next 7 days, amber accent), **Later** (everything else, emerald accent — only renders if non-empty). Each section has icon + count chip + subtitle, and uses `AnimatePresence mode="popLayout"` for smooth add/remove.
+  - Schedule card: subject-colored icon + chapter name + subject name; due/overdue/in-Xd label (color-coded by tone); 3-stat grid (Interval / Reps / Ease); last/next review dates; per-card "Review Now" button (emerald→teal gradient) that expands inline into a 4-button quality rating (Again=rose/0, Hard=amber/3, Good=emerald/4, Easy=violet/5) with hover tooltips. When interval ≥ 21 the card shows a "Mastered" badge instead of the review button. Trash icon (revealed on hover) removes the chapter.
+  - 30s interval tick keeps "due now"/"overdue" labels fresh without reload (uses a ref-less `setTick` state).
+  - Empty state with brain icon + CTA when no chapters are tracked.
+  - Sticky footer: shows totals (tracked / due / mastered) + "Add Chapter" button.
+  - AddChapterDialog: subject picker (grid of color-coded subject buttons loaded from `/api/subjects`) → chapter picker (scrollable list, marks already-added chapters as disabled with "added" tag) → confirmation note explaining SM-2 defaults → "Add to Revision Plan" button. Calls `api.addRevisionSchedule` and optimistically inserts the returned item.
+  - Toasts on every action (added, reviewed with next interval, removed).
+  - Responsive: 1/2/3 column grid for chapter cards; stats grid collapses 4→2 on mobile; sticky footer wraps gracefully.
+  - Color palette: emerald/teal for primary CTAs, rose for "due/again", amber for "upcoming/hard", violet for "mastered/easy". No indigo or blue used. Theme-aware tokens (`bg-background`, `text-foreground`, `text-muted-foreground`, `border-border`) and `glass-strong` for cards.
+- Page wiring: added `import RevisionScheduler from "@/components/study/RevisionScheduler"` and a new `{screen === "revision" && ...}` case to the AnimatePresence state machine in `src/app/page.tsx` so the screen is reachable. Did not touch the other un-wired screens (tools/streak/pomodoro/leaderboard) — those belong to sibling tasks (5-a/5-b/5-d etc.).
+- React 19 lint compliance: all `setState` calls inside effects are wrapped in async callbacks (`.then(...)` with `active` flag cleanup) — no synchronous `setState` in effect bodies. The only interval-driven `setTick` is in a `setInterval` callback, not the effect body itself.
+- Verified end-to-end via curl against the running dev server:
+  - POST adds chapter → returns full schedule item with isDue=true, nextReviewAt=now. ✓
+  - PATCH quality=0 (Again) on a fresh chapter → reps=0, interval=1, ease=1.7 (= 2.5 - 0.8), nextReviewAt=now+1d. ✓
+  - PATCH quality=4 (Good) first success → reps=1, interval=1, ease=2.5 (unchanged), nextReviewAt=now+1d. ✓
+  - PATCH quality=5 (Easy) second success → reps=2, interval=6, ease=2.6 (= 2.5 + 0.1), nextReviewAt=now+6d. ✓
+  - PATCH quality=4 (Good) third success → reps=3, interval=round(6*2.6)=16, ease=2.6 (unchanged), nextReviewAt=now+16d. ✓ (Matches the spec'd SM-2 algorithm exactly.)
+  - DELETE removes the row; subsequent GET returns []. ✓
+  - GET correctly filters by exam (test chapters not in the user's subjects are excluded).
+- Verified build/compile: home page returns HTTP 200, `/_next/static/chunks/src_components_study_RevisionScheduler_tsx_*.js` is bundled successfully, no compile/runtime errors in dev log. `eslint` reports zero errors and zero warnings on all 4 files I touched (`api/revision-scheduler/route.ts`, `RevisionScheduler.tsx`, `api.ts`, `page.tsx`). `tsc --noEmit` reports zero errors on my files (pre-existing TS errors in PracticeDetail/PracticeScreen/StarfieldBackground/etc. are unrelated to this task).
+
+Stage Summary:
+- New `RevisionSchedule` Prisma model + synced SQLite DB.
+- Full CRUD API at `/api/revision-scheduler` with SM-2 PATCH endpoint (quality 0-5 → ease/interval/reps/nextReviewAt).
+- 4 new `api.*` client methods + `RevisionScheduleItem` type.
+- Polished `RevisionScheduler.tsx` screen with Due Now / Upcoming / Later sections, per-card quality rating, mastery ring, sticky footer, and a subject→chapter add dialog.
+- Wired into `page.tsx`'s AnimatePresence state machine (screen = "revision").
+- Color palette respects the no-indigo/no-blue rule (emerald/teal/amber/violet/rose).
+
+---
+Task ID: 5-b
+Agent: sub-agent (general-purpose)
+Task: Build a Pomodoro Timer page for StudyForge — dedicated focus/break timer with cycle tracking, auto-switching, session logging, customizable durations, today's stats, and sound integration.
+
+Work Log:
+- Extended `src/lib/sound.ts` with two new Web Audio synthesizers:
+  - `soundFocusStart()` — ascending G→B→D triad (triangle wave, energizing ramp-up) played when break ends and focus begins.
+  - `soundBreakStart()` — descending D→B→G triad (sine wave, winding-down) played when focus ends and break begins.
+- Extended the `StudySession` interface in `src/lib/api.ts` to include the optional `subjectId`, `chapterId`, `itemKind`, `itemId` fields that the Prisma model already persists (was previously missing from the TS type, making `itemKind` filters require `as any` casts).
+- Built `src/components/study/PomodoroTimer.tsx` — a full Pomodoro page:
+  - **Big circular SVG countdown ring** (h-64 w-64 on mobile, h-72 w-72 on desktop) with depleting arc, MM:SS readout in the center, and a blurred pulsing halo that breathes (strokeWidth 14→22, opacity 0.15→0.45) while running.
+  - **Two modes** with framer-motion `AnimatePresence` transitions: Focus (emerald #10b981, "Focusing" label) and Break (cyan #22d3ee, "Break time" label). Long break uses amber #f59e0b with a "Long Break" label + celebratory banner.
+  - **Mode tabs** with a `layoutId` sliding pill (Focus | Break) — clickable for manual switching (with confirm if running).
+  - **Controls**: Start/Pause (gradient button in the active accent color), Skip (skips current phase — focus skips are NOT logged), Reset (resets current timer only), and a "Reset All" link in the settings card (resets cycle to #1).
+  - **Cycle tracking**: "Pomodoro #1", "#2", ... label + a row of dots (default 4) that fill as each focus session completes. After every Nth (configurable) focus session, the break auto-switches to a long break (15 min default) and an amber "Long break! You've completed N pomodoros — rest up." banner appears.
+  - **Auto-switch**: when the focus timer hits 0 it logs the session, plays `soundComplete()` + `soundBreakStart()`, and auto-starts the break phase. When the break hits 0 it plays `soundFocusStart()` and auto-starts the next focus phase. The global 1s tick interval keeps running across the transition (state updates happen synchronously before the async log call to prevent re-entry).
+  - **Session logging**: on natural focus completion, calls `api.logSession()` with `itemKind: "pomodoro"`, the focused duration, and the currently-selected subject/chapter from the store (if any). Bumps `statsRev` so other screens refetch. Skipped focus sessions are NOT logged.
+  - **Stats card**: today's pomodoro count + total focus time (fetched from `/api/session?days=1` filtered by `itemKind === "pomodoro"`), plus a set-progress bar showing dots-filled / dots-total.
+  - **Settings card**: 4 color-coded range sliders — Focus (5–60 min, step 5), Short Break (1–20 min, step 1), Long Break (5–45 min, step 5), Long Break Every (2–8 sessions). Changes apply immediately to the current timer when idle.
+  - **Logging target card**: shows the currently selected subject/chapter with a "Change" link to the subjects screen.
+  - **Keyboard shortcuts**: Space (start/pause), S (skip), R (reset) — guarded to not fire while typing in inputs or when a button is focused (lets the button handle Space).
+  - **Sticky footer** with brand + "Back to Dashboard" button.
+  - **Responsive**: 2-column grid on lg (1.5fr timer | 1fr stats+settings), stacks on mobile.
+  - TopBar crumbs: `[{ label: "Tools", onClick: () => setScreen("tools") }, { label: "Pomodoro" }]` with onBack → tools (consistent with StreakTracker/RevisionScheduler pattern).
+- Wired the `"pomodoro"` screen into `src/app/page.tsx` AnimatePresence state machine (alongside the parallel-agent additions for streak + revision).
+- Fixed the React 19 `react-hooks/set-state-in-effect` lint rule by deferring the stats fetch via `queueMicrotask(() => void fetchStats())` (same pattern used by PracticeScreen's `finishPractice`).
+- Verified end-to-end with Agent Browser: loaded the app → set screen to "pomodoro" → page rendered with the big emerald timer ring showing 25:00, "FOCUSING" label, "Pomodoro #1", 4 empty cycle dots, all 4 sliders (25/5/15/4), stats card (0 pomodoros, 0s focus), settings card, logging-target card, sticky footer → dismissed hourglass overlay → clicked Start → button changed to "Pause", ring halo began pulsing → clicked Pause → back to Start → clicked Skip → toast "Skipped Pomodoro #1" appeared and mode switched to break (cyan, "Break time", 05:00) → no console errors, no page errors, lint clean, typecheck clean on all touched files.
+
+Stage Summary:
+- Full-featured Pomodoro timer page with focus/break/long-break modes, auto-switching with sound, session logging (itemKind: "pomodoro"), cycle dots, customizable durations, today's stats, keyboard shortcuts, and a polished glassmorphic UI with pulsing ring animation.
+- Two new sound functions (`soundFocusStart`, `soundBreakStart`) added to the Web Audio synth library.
+- Reachable from the (forthcoming) Tools index page via the standard crumbs pattern; also wired directly into the page.tsx state machine.
+
+---
+Task ID: 5
+Agent: main (Z.ai Code) + 3 subagents (5-a, 5-b, 5-c)
+Task: Major feature additions — (1) fix practice auto-close bug; (2) redesign targets with Next Exam priority + simplified add dialog; (3) add dark/light theme toggle; (4) add Streak tracker; (5) add Pomodoro timer; (6) add Smart Revision Scheduler; (7) add Leaderboard; (8) add Export/Backup; (9) Tools hub page. Stop resetting database.
+
+Work Log:
+- Fixed practice auto-close: removed `bumpPractice()` from `finishPractice()` (it was triggering store updates that caused side effects). Set `finishedRef.current = true` immediately in `finishPractice` to prevent re-entry. `bumpPractice()` now only called when user clicks a modal button. Also fixed race condition in warning effect (practice timeout now takes priority over question timeout — `else if` instead of two independent `if`s).
+- Verified: practice completion modal stays open 5+ seconds until user explicitly clicks a button. ✅
+- Theme toggle: added ThemeProvider (next-themes) to layout.tsx with `attribute="class"` defaultTheme="dark". Added light theme CSS variables to `:root` in globals.css. Updated glass utilities to use `color-mix(in oklch, var(--card)...)` for theme-awareness. Added Sun/Moon toggle button to TopBar.
+- Redesigned TargetsPanel: 3 tabs (Today / This Week / Next Exam). Progress bar with gradient. Simplified Add dialog: 5-step wizard (Subject → Chapter → Type(lecture/dpp/revision/practice/test) → Item → Expected time). Each step reveals only after the previous is selected. Clean, visually attractive, animated.
+- Built ToolsHub page: grid of 6 tool cards (Streak, Pomodoro, Revision Scheduler, Leaderboard, Export, Analytics) with 3D tilt cards.
+- Subagent 5-a: Built Streak tracker — API computes current/longest streak from sessions, 30-day heatmap, fire emoji with animated counter, motivational messages.
+- Subagent 5-b: Built Pomodoro timer — SVG countdown ring, focus/break modes, auto-switching with sounds, session logging, cycle tracking, keyboard shortcuts.
+- Subagent 5-c: Built Revision Scheduler — RevisionSchedule model, SM-2 algorithm, due/upcoming/later sections, quality rating, mastery ring.
+- Built Leaderboard: weekly records bar chart, personal bests, achievement badges, progress vs last week.
+- Built Export page: JSON full backup + CSV sessions download, data summary.
+- Built export API: returns all user data as JSON or CSV.
+- Built leaderboard API: computes weekly records, personal bests, achievements from sessions/tests/practices.
+- Did NOT reset the database (user's data preserved).
+
+Stage Summary:
+- Practice completion modal stays open until user dismisses (bug fixed).
+- Dark/light theme toggle in TopBar.
+- Targets: simplified add (Subject → Chapter → Type → Item → Expected time), 3 types (Today/Week/Next Exam), progress bar.
+- 6 new tools accessible from Tools hub: Streak Tracker, Pomodoro, Revision Scheduler, Leaderboard, Export/Backup, Analytics.
+- Database NOT reset — user's existing data preserved.

@@ -3,11 +3,13 @@
 import { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
+  AlarmClock,
   CalendarDays,
   Check,
   ChevronRight,
   Clock,
   Flag,
+  Flame,
   Play,
   Plus,
   Target as TargetIcon,
@@ -15,7 +17,7 @@ import {
   X,
   Zap,
 } from "lucide-react";
-import { api, fmtDurationShort, type ChapterMeta } from "@/lib/api";
+import { api, fmtDurationShort, type ChapterMeta, type SubjectMeta } from "@/lib/api";
 import { useStore } from "@/lib/store";
 import { useSession } from "./SessionProvider";
 import { toast } from "sonner";
@@ -26,7 +28,7 @@ type TargetType = "today" | "week" | "next";
 const TYPE_META: Record<TargetType, { label: string; icon: typeof Zap; color: string }> = {
   today: { label: "Today", icon: Zap, color: "#34d399" },
   week: { label: "This Week", icon: CalendarDays, color: "#22d3ee" },
-  next: { label: "Next", icon: Flag, color: "#a78bfa" },
+  next: { label: "Next Exam", icon: Flag, color: "#a78bfa" },
 };
 
 interface TargetItemData {
@@ -63,37 +65,43 @@ export default function TargetsPanel({ subject }: { subject: { id: string; name:
   const [activeType, setActiveType] = useState<TargetType>("today");
   const [targets, setTargets] = useState<TargetData[]>([]);
   const [chapters, setChapters] = useState<ChapterMeta[]>([]);
+  const [allSubjects, setAllSubjects] = useState<SubjectMeta[]>([]);
   const [addOpen, setAddOpen] = useState(false);
 
   useEffect(() => {
     let active = true;
     if (!profile) return;
     api.getTargets(profile.exam, activeType)
-      .then(({ targets }) => { if (active) setTargets(targets); })
+      .then(({ targets }) => { if (active) setTargets(targets as TargetData[]); })
       .catch(console.error);
     return () => { active = false; };
   }, [profile, activeType, targetRev]);
-
 
   useEffect(() => {
     let active = true;
     api.getChapters(subject.id)
       .then(({ chapters }) => { if (active) setChapters(chapters); })
       .catch(console.error);
+    if (profile) {
+      api.getSubjects(profile.exam)
+        .then(({ subjects }) => { if (active) setAllSubjects(subjects); })
+        .catch(console.error);
+    }
     return () => { active = false; };
-  }, [subject.id]);
+  }, [subject.id, profile]);
 
-  // find or create the target for this subject + type
   const myTarget = targets.find((t) => t.items.some((it) => it.subjectId === subject.id)) || targets[0];
+  const items = myTarget?.items.filter((it) => it.subjectId === subject.id) || [];
+  const doneCount = items.filter((i) => i.completed).length;
+  const totalExpected = items.reduce((a, i) => a + i.expectedTime, 0);
+  const progress = items.length > 0 ? Math.round((doneCount / items.length) * 100) : 0;
 
   async function toggleItem(itemId: string) {
     if (!myTarget) return;
     try {
       await api.toggleTargetItem(myTarget.id, itemId);
       bumpTargets();
-    } catch {
-      toast.error("Could not update");
-    }
+    } catch { toast.error("Could not update"); }
   }
 
   async function removeItem(itemId: string) {
@@ -101,67 +109,34 @@ export default function TargetsPanel({ subject }: { subject: { id: string; name:
     try {
       await api.removeTargetItem(myTarget.id, itemId);
       bumpTargets();
-    } catch {
-      toast.error("Could not remove");
-    }
+    } catch { toast.error("Could not remove"); }
   }
 
   async function startFromTarget(item: TargetItemData) {
     if (!item.chapterId) return;
-    // set the subject + chapter and go to dashboard
-    // we need to find the chapter meta
     const ch = chapters.find((c) => c.id === item.chapterId);
     if (ch) {
       setSelectedSubject({
-        id: subject.id,
-        exam: subject.exam,
-        name: subject.name,
-        slug: subject.name.toLowerCase(),
-        icon: "atom",
-        color: subject.color,
-        order: 0,
-        chapterCount: chapters.length,
-        totalLecs: 0,
-        doneLecs: 0,
-        totalDpps: 0,
-        doneDpps: 0,
+        id: subject.id, exam: subject.exam, name: subject.name,
+        slug: subject.name.toLowerCase(), icon: "atom", color: subject.color,
+        order: 0, chapterCount: chapters.length, totalLecs: 0, doneLecs: 0, totalDpps: 0, doneDpps: 0,
       });
       setSelectedChapter(ch);
       setScreen("dashboard");
-      // start timing this item
       if (item.itemId && (item.kind === "lecture" || item.kind === "dpp")) {
         const detail = await api.getChapter(item.chapterId);
         const lec = detail.chapter.lectures.find((l) => l.id === item.itemId);
         const dpp = detail.chapter.dpps.find((d) => d.id === item.itemId);
         if (lec) {
-          startItem({
-            kind: "lecture",
-            id: lec.id,
-            title: lec.title,
-            chapterId: detail.chapter.id,
-            chapterName: detail.chapter.name,
-            subjectId: subject.id,
-            subjectName: subject.name,
-          });
+          startItem({ kind: "lecture", id: lec.id, title: lec.title, chapterId: detail.chapter.id, chapterName: detail.chapter.name, subjectId: subject.id, subjectName: subject.name });
         } else if (dpp) {
-          startItem({
-            kind: "dpp",
-            id: dpp.id,
-            title: dpp.title,
-            chapterId: detail.chapter.id,
-            chapterName: detail.chapter.name,
-            subjectId: subject.id,
-            subjectName: subject.name,
-          });
+          startItem({ kind: "dpp", id: dpp.id, title: dpp.title, chapterId: detail.chapter.id, chapterName: detail.chapter.name, subjectId: subject.id, subjectName: subject.name });
         }
       }
     }
   }
 
   const meta = TYPE_META[activeType];
-  const items = myTarget?.items.filter((it) => it.subjectId === subject.id) || [];
-  const doneCount = items.filter((i) => i.completed).length;
-  const totalExpected = items.reduce((a, i) => a + i.expectedTime, 0);
 
   return (
     <div className="glass-strong rounded-2xl p-4">
@@ -170,10 +145,7 @@ export default function TargetsPanel({ subject }: { subject: { id: string; name:
           <TargetIcon className="h-4 w-4" style={{ color: meta.color }} />
           <h3 className="text-sm font-bold uppercase tracking-wider">Targets</h3>
         </div>
-        <button
-          onClick={() => setAddOpen(true)}
-          className="flex items-center gap-1 rounded-lg border border-white/10 px-2 py-1 text-[10px] font-bold text-muted-foreground transition-colors hover:bg-white/5 hover:text-white"
-        >
+        <button onClick={() => setAddOpen(true)} className="flex items-center gap-1 rounded-lg border border-border px-2 py-1 text-[10px] font-bold text-muted-foreground transition-colors hover:bg-accent hover:text-foreground">
           <Plus className="h-3 w-3" /> Add
         </button>
       </div>
@@ -184,31 +156,23 @@ export default function TargetsPanel({ subject }: { subject: { id: string; name:
           const m = TYPE_META[t];
           const sel = activeType === t;
           return (
-            <button
-              key={t}
-              onClick={() => setActiveType(t)}
-              className={`flex items-center justify-center gap-1 rounded-lg border px-2 py-1.5 text-[10px] font-bold transition-all ${
-                sel ? "border-white/20 bg-white/8" : "border-white/8 bg-white/3 text-muted-foreground"
-              }`}
-              style={sel ? { borderColor: `${m.color}66`, color: m.color } : undefined}
-            >
+            <button key={t} onClick={() => setActiveType(t)} className={`flex items-center justify-center gap-1 rounded-lg border px-2 py-1.5 text-[10px] font-bold transition-all ${sel ? "border-foreground/20 bg-accent" : "border-border bg-card/50 text-muted-foreground"}`} style={sel ? { borderColor: `${m.color}66`, color: m.color } : undefined}>
               <m.icon className="h-3 w-3" /> {m.label}
             </button>
           );
         })}
       </div>
 
-      {/* summary */}
+      {/* progress bar */}
       {items.length > 0 && (
-        <div className="mb-3 flex items-center justify-between rounded-lg border border-white/8 bg-white/3 px-3 py-2 text-[11px]">
-          <span className="font-semibold text-muted-foreground">
-            {doneCount}/{items.length} done
-          </span>
-          {totalExpected > 0 && (
-            <span className="flex items-center gap-1 font-mono font-bold" style={{ color: meta.color }}>
-              <Clock className="h-2.5 w-2.5" /> {fmtDurationShort(totalExpected)}
-            </span>
-          )}
+        <div className="mb-3">
+          <div className="mb-1 flex items-center justify-between text-[11px]">
+            <span className="font-semibold text-muted-foreground">{doneCount}/{items.length} done</span>
+            {totalExpected > 0 && <span className="flex items-center gap-1 font-mono font-bold" style={{ color: meta.color }}><Clock className="h-2.5 w-2.5" /> {fmtDurationShort(totalExpected)}</span>}
+          </div>
+          <div className="h-2 overflow-hidden rounded-full bg-border">
+            <motion.div className="h-full rounded-full" style={{ background: `linear-gradient(90deg, ${meta.color}, ${meta.color}aa)` }} initial={{ width: 0 }} animate={{ width: `${progress}%` }} transition={{ duration: 0.6 }} />
+          </div>
         </div>
       )}
 
@@ -216,250 +180,199 @@ export default function TargetsPanel({ subject }: { subject: { id: string; name:
       <div className="space-y-1.5">
         <AnimatePresence initial={false}>
           {items.map((item) => (
-            <motion.div
-              key={item.id}
-              layout
-              initial={{ opacity: 0, x: -10 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: 10 }}
-              className={`group flex items-center gap-2 rounded-lg border px-2.5 py-2 transition-colors ${
-                item.completed ? "border-emerald-500/30 bg-emerald-500/8" : "border-white/8 bg-white/3"
-              }`}
-            >
-              <button
-                onClick={() => toggleItem(item.id)}
-                className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-all ${
-                  item.completed ? "border-emerald-500 bg-emerald-500 text-emerald-950" : "border-white/20 hover:border-white/40"
-                }`}
-              >
+            <motion.div key={item.id} layout initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 10 }} className={`group flex items-center gap-2 rounded-lg border px-2.5 py-2 transition-colors ${item.completed ? "border-emerald-500/30 bg-emerald-500/8" : "border-border bg-card/50"}`}>
+              <button onClick={() => toggleItem(item.id)} className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-all ${item.completed ? "border-emerald-500 bg-emerald-500 text-emerald-950" : "border-border hover:border-foreground/40"}`}>
                 {item.completed && <Check className="h-3 w-3" strokeWidth={3} />}
               </button>
               <div className="min-w-0 flex-1">
-                <div className={`truncate text-xs font-semibold ${item.completed ? "text-muted-foreground line-through" : "text-white"}`}>
-                  {item.title}
-                </div>
+                <div className={`truncate text-xs font-semibold ${item.completed ? "text-muted-foreground line-through" : "text-foreground"}`}>{item.title}</div>
                 <div className="flex items-center gap-1.5 text-[9px] text-muted-foreground">
-                  <span className="rounded px-1 py-0.5 font-bold uppercase" style={{ color: item.subjectColor || meta.color }}>
-                    {item.kind}
-                  </span>
+                  <span className="rounded px-1 py-0.5 font-bold uppercase" style={{ color: item.subjectColor || meta.color }}>{item.kind}</span>
                   {item.chapterName && <span className="truncate">{item.chapterName}</span>}
                   {item.expectedTime > 0 && <span className="font-mono">· {fmtDurationShort(item.expectedTime)}</span>}
                 </div>
               </div>
-              {!item.completed && item.kind !== "revision" && item.kind !== "test" && (
-                <button
-                  onClick={() => void startFromTarget(item)}
-                  className="flex h-6 w-6 items-center justify-center rounded-md border border-emerald-500/40 text-emerald-300 transition-colors hover:bg-emerald-500/15"
-                  title="Start now"
-                >
+              {!item.completed && (item.kind === "lecture" || item.kind === "dpp") && (
+                <button onClick={() => void startFromTarget(item)} className="flex h-6 w-6 items-center justify-center rounded-md border border-emerald-500/40 text-emerald-500 transition-colors hover:bg-emerald-500/15" title="Start now">
                   <Play className="h-3 w-3 fill-current" />
                 </button>
               )}
-              <button
-                onClick={() => removeItem(item.id)}
-                className="text-muted-foreground/0 transition-colors group-hover:text-rose-400"
-              >
-                <X className="h-3 w-3" />
-              </button>
+              <button onClick={() => removeItem(item.id)} className="text-muted-foreground/0 transition-colors group-hover:text-rose-500"><X className="h-3 w-3" /></button>
             </motion.div>
           ))}
         </AnimatePresence>
-        {items.length === 0 && (
-          <div className="py-4 text-center text-[11px] text-muted-foreground">
-            No {meta.label.toLowerCase()} targets yet. Add lectures/DPPs to focus on.
-          </div>
-        )}
+        {items.length === 0 && <div className="py-4 text-center text-[11px] text-muted-foreground">No {meta.label.toLowerCase()} targets yet.</div>}
       </div>
 
-      <AddTargetDialog
-        open={addOpen}
-        onOpenChange={setAddOpen}
-        targetType={activeType}
-        subject={subject}
-        chapters={chapters}
-        existingTargetId={myTarget?.id}
-        onSaved={() => { bumpTargets(); setAddOpen(false); }}
-      />
+      <SimpleAddDialog open={addOpen} onOpenChange={setAddOpen} targetType={activeType} subject={subject} chapters={chapters} allSubjects={allSubjects} onSaved={() => { bumpTargets(); setAddOpen(false); }} />
     </div>
   );
 }
 
-function AddTargetDialog({
-  open,
-  onOpenChange,
-  targetType,
-  subject,
-  chapters,
-  existingTargetId,
-  onSaved,
+// ===== Simplified Add Dialog: Subject → Chapter → Type → Item → Expected time =====
+function SimpleAddDialog({
+  open, onOpenChange, targetType, subject, chapters, allSubjects, onSaved,
 }: {
-  open: boolean;
-  onOpenChange: (v: boolean) => void;
-  targetType: TargetType;
+  open: boolean; onOpenChange: (v: boolean) => void; targetType: TargetType;
   subject: { id: string; name: string; color: string; exam: string };
-  chapters: ChapterMeta[];
-  existingTargetId?: string;
-  onSaved: () => void;
+  chapters: ChapterMeta[]; allSubjects: SubjectMeta[]; onSaved: () => void;
 }) {
-  const [selectedLecs, setSelectedLecs] = useState<string[]>([]);
-  const [selectedDpps, setSelectedDpps] = useState<string[]>([]);
+  const [step, setStep] = useState(0);
+  const [selSubject, setSelSubject] = useState<SubjectMeta | null>(null);
+  const [selChapterId, setSelChapterId] = useState<string>("");
+  const [selKind, setSelKind] = useState<string>("lecture");
+  const [selItemId, setSelItemId] = useState<string>("");
   const [expectedTime, setExpectedTime] = useState(1800);
+  const [chapData, setChapData] = useState<{ lectures: { id: string; title: string }[]; dpps: { id: string; title: string }[] } | null>(null);
   const [saving, setSaving] = useState(false);
 
-  // reset on open
   useEffect(() => {
-    if (open) {
-      setSelectedLecs([]);
-      setSelectedDpps([]);
-      setExpectedTime(1800);
-    }
+    if (open) { setStep(0); setSelSubject(null); setSelChapterId(""); setSelKind("lecture"); setSelItemId(""); setExpectedTime(1800); }
   }, [open]);
 
+  // auto-select the current subject on open
+  useEffect(() => {
+    if (open && allSubjects.length > 0 && !selSubject) {
+      const cur = allSubjects.find((s) => s.id === subject.id) || allSubjects[0];
+      setSelSubject(cur);
+    }
+  }, [open, allSubjects, subject.id, selSubject]);
+
+  // load chapters when subject changes
+  const [subjChapters, setSubjChapters] = useState<ChapterMeta[]>([]);
+  useEffect(() => {
+    if (!selSubject) return;
+    let active = true;
+    api.getChapters(selSubject.id).then(({ chapters }) => { if (active) setSubjChapters(chapters); }).catch(console.error);
+    return () => { active = false; };
+  }, [selSubject]);
+
+  // load chapter detail when chapter changes
+  useEffect(() => {
+    if (!selChapterId) { setChapData(null); return; }
+    let active = true;
+    api.getChapter(selChapterId).then(({ chapter }) => {
+      if (!active) return;
+      setChapData({
+        lectures: chapter.lectures.map((l) => ({ id: l.id, title: l.title })),
+        dpps: chapter.dpps.map((d) => ({ id: d.id, title: d.title })),
+      });
+    }).catch(console.error);
+    return () => { active = false; };
+  }, [selChapterId]);
+
+  const kinds = [
+    { id: "lecture", label: "Lecture", icon: "🎬", color: "#34d399" },
+    { id: "dpp", label: "DPP", icon: "📝", color: "#22d3ee" },
+    { id: "revision", label: "Revision", icon: "🔄", color: "#f59e0b" },
+    { id: "practice", label: "Practice", icon: "🧠", color: "#a78bfa" },
+    { id: "test", label: "Test", icon: "🧪", color: "#fb7185" },
+  ];
+
+  const availableItems = selKind === "lecture" ? chapData?.lectures : selKind === "dpp" ? chapData?.dpps : [];
+
   async function save() {
-    if (!subject) return;
+    if (!selSubject || !selChapterId) return;
     setSaving(true);
     try {
-      const items: any[] = [];
-      for (const ch of chapters) {
-        for (const lec of ch.lectures) {
-          if (selectedLecs.includes(lec.id)) {
-            items.push({
-              kind: "lecture",
-              itemId: lec.id,
-              chapterId: ch.id,
-              chapterName: ch.name,
-              subjectId: subject.id,
-              subjectName: subject.name,
-              subjectColor: subject.color,
-              title: `${ch.name} — Lecture`,
-              expectedTime: Math.round(expectedTime / Math.max(1, selectedLecs.length + selectedDpps.length)),
-            });
-          }
-        }
-        for (const dpp of ch.dpps) {
-          if (selectedDpps.includes(dpp.id)) {
-            items.push({
-              kind: "dpp",
-              itemId: dpp.id,
-              chapterId: ch.id,
-              chapterName: ch.name,
-              subjectId: subject.id,
-              subjectName: subject.name,
-              subjectColor: subject.color,
-              title: `${ch.name} — DPP`,
-              expectedTime: Math.round(expectedTime / Math.max(1, selectedLecs.length + selectedDpps.length)),
-            });
-          }
-        }
-      }
-      if (items.length === 0) {
-        toast.error("Select at least one lecture or DPP");
-        setSaving(false);
-        return;
-      }
-      // if target exists, we still create a new one (simpler) — or could append. For now create new.
+      const ch = subjChapters.find((c) => c.id === selChapterId);
+      const itemTitle = selKind === "lecture" || selKind === "dpp"
+        ? (availableItems?.find((i) => i.id === selItemId)?.title || `${selKind}`)
+        : `${selKind} · ${ch?.name || ""}`;
       await api.createTarget({
-        type: targetType,
-        exam: subject.exam,
-        title: `${subject.name} ${targetType}`,
+        type: targetType, exam: subject.exam,
+        title: `${selSubject.name} ${targetType}`,
         expectedTime,
-        items,
+        items: [{
+          kind: selKind,
+          itemId: selItemId || null,
+          chapterId: selChapterId,
+          chapterName: ch?.name || "",
+          subjectId: selSubject.id, subjectName: selSubject.name, subjectColor: selSubject.color,
+          title: itemTitle, expectedTime,
+        }],
       });
-      toast.success(`Added ${items.length} items to ${targetType} targets`);
+      toast.success("Target added");
       onSaved();
-    } catch {
-      toast.error("Could not save targets");
-    } finally {
-      setSaving(false);
-    }
+    } catch { toast.error("Could not save"); }
+    finally { setSaving(false); }
   }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto border-white/10 bg-card/95 backdrop-blur-2xl sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <Plus className="h-4 w-4" style={{ color: subject.color }} />
-            Add to {TYPE_META[targetType].label} Targets
+      <DialogContent className="max-h-[90vh] overflow-y-auto border-border bg-card/95 p-0 backdrop-blur-2xl sm:max-w-md">
+        <DialogHeader className="border-b border-border px-5 py-4">
+          <DialogTitle className="flex items-center gap-2 text-base">
+            <Plus className="h-4 w-4" style={{ color: TYPE_META[targetType].color }} />
+            Add to {TYPE_META[targetType].label}
           </DialogTitle>
         </DialogHeader>
-        <div className="space-y-4 px-6 pb-6">
-          {/* expected time */}
+
+        <div className="space-y-4 px-5 py-4">
+          {/* Step 1: Subject */}
           <div>
-            <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-muted-foreground">
-              Total expected time
-            </label>
-            <div className="flex items-center gap-2">
-              <input
-                type="number"
-                value={Math.round(expectedTime / 60)}
-                min={5}
-                max={600}
-                onChange={(e) => setExpectedTime(Number(e.target.value) * 60)}
-                className="w-24 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-center font-mono text-lg font-bold outline-none focus:border-emerald-400/60"
-              />
-              <span className="text-sm text-muted-foreground">minutes</span>
+            <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-muted-foreground">1. Subject</label>
+            <div className="flex flex-wrap gap-2">
+              {allSubjects.map((s) => (
+                <button key={s.id} onClick={() => { setSelSubject(s); setSelChapterId(""); setSelItemId(""); }} className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold transition-all ${selSubject?.id === s.id ? "border-foreground/20" : "border-border text-muted-foreground hover:text-foreground"}`} style={selSubject?.id === s.id ? { borderColor: `${s.color}66`, color: s.color, background: `${s.color}11` } : undefined}>
+                  <span className="h-2 w-2 rounded-full" style={{ backgroundColor: s.color }} /> {s.name}
+                </button>
+              ))}
             </div>
           </div>
 
-          {/* chapter-lecture-dpp picker */}
-          <div className="max-h-64 space-y-2 overflow-y-auto rounded-xl border border-white/8 bg-white/3 p-2">
-            {chapters.map((ch) => (
-              <div key={ch.id} className="rounded-lg bg-white/3 p-2">
-                <div className="mb-1 truncate text-xs font-bold text-muted-foreground">{ch.name}</div>
-                <div className="grid grid-cols-1 gap-1">
-                  {ch.lectures.map((lec) => {
-                    const sel = selectedLecs.includes(lec.id);
-                    return (
-                      <button
-                        key={lec.id}
-                        onClick={() => setSelectedLecs((p) => sel ? p.filter((x) => x !== lec.id) : [...p, lec.id])}
-                        className={`flex items-center gap-2 rounded px-2 py-1 text-left text-[11px] transition-colors ${sel ? "bg-emerald-500/15 text-white" : "text-muted-foreground hover:bg-white/5"}`}
-                      >
-                        <span className={`flex h-3 w-3 items-center justify-center rounded border text-[8px] ${sel ? "border-emerald-500 bg-emerald-500 text-emerald-950" : "border-white/20"}`}>
-                          {sel ? "✓" : ""}
-                        </span>
-                        <Video className="h-3 w-3" /> {lec.id.slice(-4)} Lecture
-                      </button>
-                    );
-                  })}
-                  {ch.dpps.map((dpp) => {
-                    const sel = selectedDpps.includes(dpp.id);
-                    return (
-                      <button
-                        key={dpp.id}
-                        onClick={() => setSelectedDpps((p) => sel ? p.filter((x) => x !== dpp.id) : [...p, dpp.id])}
-                        className={`flex items-center gap-2 rounded px-2 py-1 text-left text-[11px] transition-colors ${sel ? "bg-cyan-500/15 text-white" : "text-muted-foreground hover:bg-white/5"}`}
-                      >
-                        <span className={`flex h-3 w-3 items-center justify-center rounded border text-[8px] ${sel ? "border-cyan-500 bg-cyan-500 text-cyan-950" : "border-white/20"}`}>
-                          {sel ? "✓" : ""}
-                        </span>
-                        <ClipboardList className="h-3 w-3" /> {dpp.id.slice(-4)} DPP
-                      </button>
-                    );
-                  })}
-                </div>
+          {/* Step 2: Chapter */}
+          {selSubject && (
+            <div>
+              <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-muted-foreground">2. Chapter</label>
+              <select value={selChapterId} onChange={(e) => { setSelChapterId(e.target.value); setSelItemId(""); }} className="w-full rounded-lg border border-border bg-card px-3 py-2 text-sm outline-none focus:border-emerald-500/60">
+                <option value="">Select a chapter...</option>
+                {subjChapters.map((c) => <option key={c.id} value={c.id} className="bg-card">{c.name}</option>)}
+              </select>
+            </div>
+          )}
+
+          {/* Step 3: Type */}
+          {selChapterId && (
+            <div>
+              <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-muted-foreground">3. Type</label>
+              <div className="flex flex-wrap gap-2">
+                {kinds.map((k) => (
+                  <button key={k.id} onClick={() => { setSelKind(k.id); setSelItemId(""); }} className={`flex items-center gap-1 rounded-lg border px-3 py-1.5 text-xs font-bold transition-all ${selKind === k.id ? "border-foreground/20" : "border-border text-muted-foreground hover:text-foreground"}`} style={selKind === k.id ? { borderColor: `${k.color}66`, color: k.color, background: `${k.color}11` } : undefined}>
+                    <span>{k.icon}</span> {k.label}
+                  </button>
+                ))}
               </div>
-            ))}
-          </div>
+            </div>
+          )}
 
-          <div className="text-[11px] text-muted-foreground">
-            {selectedLecs.length + selectedDpps.length} items selected. Time will be split equally (~{fmtDurationShort(expectedTime / Math.max(1, selectedLecs.length + selectedDpps.length))} each).
-          </div>
+          {/* Step 4: Item (only for lecture/dpp) */}
+          {selChapterId && (selKind === "lecture" || selKind === "dpp") && chapData && (
+            <div>
+              <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-muted-foreground">4. {selKind === "lecture" ? "Lecture" : "DPP"}</label>
+              <select value={selItemId} onChange={(e) => setSelItemId(e.target.value)} className="w-full rounded-lg border border-border bg-card px-3 py-2 text-sm outline-none focus:border-emerald-500/60">
+                <option value="">Select...</option>
+                {availableItems?.map((i) => <option key={i.id} value={i.id} className="bg-card">{i.title}</option>)}
+              </select>
+            </div>
+          )}
 
-          <button
-            onClick={save}
-            disabled={saving}
-            className="w-full rounded-xl px-4 py-2.5 text-sm font-bold text-black transition-transform hover:scale-[1.02] disabled:opacity-60"
-            style={{ background: `linear-gradient(90deg, ${subject.color}, ${subject.color}cc)` }}
-          >
-            {saving ? "Saving…" : "Add to Targets"}
+          {/* Step 5: Expected time */}
+          {selChapterId && (
+            <div>
+              <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Expected time</label>
+              <div className="flex items-center gap-2">
+                <input type="number" value={Math.round(expectedTime / 60)} min={5} max={600} onChange={(e) => setExpectedTime(Number(e.target.value) * 60)} className="w-24 rounded-lg border border-border bg-card px-3 py-2 text-center font-mono text-lg font-bold outline-none" />
+                <span className="text-sm text-muted-foreground">minutes</span>
+              </div>
+            </div>
+          )}
+
+          <button onClick={save} disabled={saving || !selChapterId} className="w-full rounded-xl px-4 py-2.5 text-sm font-bold text-black transition-transform hover:scale-[1.02] disabled:opacity-50" style={{ background: `linear-gradient(90deg, ${TYPE_META[targetType].color}, ${TYPE_META[targetType].color}cc)` }}>
+            {saving ? "Saving..." : "Add Target"}
           </button>
         </div>
       </DialogContent>
     </Dialog>
   );
 }
-
-// icon imports for the dialog
-import { Video, ClipboardList } from "lucide-react";
